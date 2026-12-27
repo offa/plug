@@ -252,7 +252,7 @@ namespace plug::test
         constexpr amp_settings settings{amps::METAL_2000, 123, 101, 93, 30, 61, cabinets::cab2x12C, 3, 10, 15, 40, 0, 0, 100, 1, false, 0};
 
         const auto packet = serializeAmpSettings(settings).getBytes();
-        EXPECT_THAT(packet[v1::DSP], Eq(0x05));
+        EXPECT_EQ(packet[v1::DSP], 0x05);
     }
 
     TEST_F(PacketSerializerTest, serializeAmpSettingsAmpControllsData)
@@ -260,18 +260,18 @@ namespace plug::test
         constexpr amp_settings settings{amps::METAL_2000, 123, 101, 93, 30, 61, cabinets::cab2x12C, 3, 10, 15, 40, 0, 0, 100, 1, false, 0};
 
         const auto packet = serializeAmpSettings(settings).getBytes();
-        EXPECT_THAT(packet[v1::GAIN], Eq(123));
-        EXPECT_THAT(packet[v1::GAIN2], Eq(15));
-        EXPECT_THAT(packet[v1::VOLUME], Eq(101));
-        EXPECT_THAT(packet[v1::TREBLE], Eq(93));
-        EXPECT_THAT(packet[v1::MIDDLE], Eq(30));
-        EXPECT_THAT(packet[v1::BASS], Eq(61));
-        EXPECT_THAT(packet[v1::MASTER_VOL], Eq(10));
-        EXPECT_THAT(packet[v1::PRESENCE], Eq(40));
-        EXPECT_THAT(packet[v1::NOISE_GATE], Eq(3));
-        EXPECT_THAT(packet[v1::BIAS], Eq(100));
-        EXPECT_THAT(packet[v1::BRIGHTNESS], Eq(0));
-        EXPECT_THAT(packet[v1::SAG], Eq(1));
+        EXPECT_EQ(packet[v1::GAIN], 123);
+        EXPECT_EQ(packet[v1::GAIN2], 15);
+        EXPECT_EQ(packet[v1::VOLUME], 101);
+        EXPECT_EQ(packet[v1::TREBLE], 93);
+        EXPECT_EQ(packet[v1::MIDDLE], 30);
+        EXPECT_EQ(packet[v1::BASS], 61);
+        EXPECT_EQ(packet[v1::MASTER_VOL], 10);
+        EXPECT_EQ(packet[v1::PRESENCE], 40);
+        EXPECT_EQ(packet[v1::NOISE_GATE], 3);
+        EXPECT_EQ(packet[v1::BIAS], 100);
+        EXPECT_EQ(packet[v1::BRIGHTNESS], 0);
+        EXPECT_EQ(packet[v1::SAG], 1);
     }
 
     TEST_F(PacketSerializerTest, serializeAmpSettingsAmpData)
@@ -328,7 +328,7 @@ namespace plug::test
         constexpr amp_settings settings{amps::BRITISH_60S, 0, 0, 0, 0, 0, cabinets::OFF, 0, 0, 0, 0, 0, 0, 0, 0x03, false, 0};
 
         const auto packet = serializeAmpSettings(settings).getBytes();
-        EXPECT_THAT(packet[v1::SAG], Eq(0x02));
+        EXPECT_EQ(packet[v1::SAG], 0x02);
     }
 
     TEST_F(PacketSerializerTest, serializeAmpSettingsSetsBrightnessData)
@@ -336,7 +336,7 @@ namespace plug::test
         constexpr amp_settings settings{amps::BRITISH_60S, 0, 0, 0, 0, 0, cabinets::OFF, 0, 0, 0, 0, 0, 0, 0, 0, true, 0};
 
         const auto packet = serializeAmpSettings(settings).getBytes();
-        EXPECT_THAT(packet[v1::BRIGHTNESS], Eq(0x01));
+        EXPECT_EQ(packet[v1::BRIGHTNESS], 0x01);
     }
 
     TEST_F(PacketSerializerTest, serializeAmpSettingsSetsNoiseGate)
@@ -345,7 +345,7 @@ namespace plug::test
         constexpr amp_settings settings{amps::BRITISH_60S, 0, 0, 0, 0, 0, cabinets::OFF, value, 0, 0, 0, 0, 0, 0, 0, false, 0};
 
         const auto packet = serializeAmpSettings(settings).getBytes();
-        EXPECT_THAT(packet[v1::NOISE_GATE], Eq(value));
+        EXPECT_EQ(packet[v1::NOISE_GATE], value);
     }
 
     TEST_F(PacketSerializerTest, serializeAmpSettingsLimitsNoiseGate)
@@ -354,7 +354,7 @@ namespace plug::test
         constexpr amp_settings settings{amps::BRITISH_60S, 0, 0, 0, 0, 0, cabinets::OFF, value, 0, 0, 0, 0, 0, 0, 0, false, 0};
 
         const auto packet = serializeAmpSettings(settings).getBytes();
-        EXPECT_THAT(packet[v1::NOISE_GATE], Eq(0x05));
+        EXPECT_EQ(packet[v1::NOISE_GATE], 0x05);
     }
 
     TEST_F(PacketSerializerTest, serializeAmpSettingsSetsThresholdAndDepthIfNoiseGateFull)
@@ -365,8 +365,8 @@ namespace plug::test
         constexpr amp_settings settings{amps::BRITISH_60S, 0, 0, 0, 0, 0, cabinets::OFF, noiseGate, 0, 0, 0, threshold, depth, 0, 0, false, 0};
 
         const auto packet = serializeAmpSettings(settings).getBytes();
-        EXPECT_THAT(packet[v1::THRESHOLD], Eq(threshold));
-        EXPECT_THAT(packet[v1::DEPTH], Eq(depth));
+        EXPECT_EQ(packet[v1::THRESHOLD], threshold);
+        EXPECT_EQ(packet[v1::DEPTH], depth);
     }
 
     TEST_F(PacketSerializerTest, serializeAmpSettingsDoesNotSetThresholdAndDepthIfNoiseGateIsNotFull)
@@ -377,8 +377,8 @@ namespace plug::test
         constexpr amp_settings settings{amps::BRITISH_60S, 0, 0, 0, 0, 0, cabinets::OFF, noiseGate, 0, 0, 0, threshold, depth, 0, 0, false, 0};
 
         const auto packet = serializeAmpSettings(settings).getBytes();
-        EXPECT_THAT(packet[v1::THRESHOLD], Eq(0x00));
-        EXPECT_THAT(packet[v1::DEPTH], Eq(0x80));
+        EXPECT_EQ(packet[v1::THRESHOLD], 0x00);
+        EXPECT_EQ(packet[v1::DEPTH], 0x80);
     }
 
     TEST_F(PacketSerializerTest, serializeAmpSettingsSetsLimitsThreshold)
@@ -388,7 +388,7 @@ namespace plug::test
         constexpr amp_settings settings{amps::BRITISH_60S, 0, 0, 0, 0, 0, cabinets::OFF, noiseGate, 0, 0, 0, threshold, 0, 0, 0, false, 0};
 
         const auto packet = serializeAmpSettings(settings).getBytes();
-        EXPECT_THAT(packet[v1::THRESHOLD], Eq(0x09));
+        EXPECT_EQ(packet[v1::THRESHOLD], 0x09);
     }
 
     TEST_F(PacketSerializerTest, serializeAmpSettingsUsbGain)
@@ -421,7 +421,7 @@ namespace plug::test
                                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}};
 
         const auto packet = serializeClearEffectSettings(settings);
-        EXPECT_THAT(packet.getBytes()[2], Eq(0x07));
+        EXPECT_EQ(packet.getBytes()[2], 0x07);
         EXPECT_THAT(packet.getBytes(), ContainerEq(expected));
     }
 
@@ -449,7 +449,7 @@ namespace plug::test
         constexpr std::size_t slot{3};
 
         const auto packet = serializeName(slot, name).getBytes();
-        EXPECT_THAT(packet[name.size()], Eq('\0'));
+        EXPECT_EQ(packet[name.size()], '\0');
     }
 
     TEST_F(PacketSerializerTest, serializeNameLimitsToLength)
@@ -468,7 +468,7 @@ namespace plug::test
         std::copy(name.cbegin(), std::next(name.cbegin(), maxSize), std::next(expected.begin(), v1::NAME));
 
         const auto packet = serializeName(slot, name).getBytes();
-        EXPECT_THAT(packet[v1::NAME + maxSize], Eq('\0'));
+        EXPECT_EQ(packet[v1::NAME + maxSize], '\0');
         EXPECT_THAT(packet, ContainerEq(expected));
     }
 
@@ -504,7 +504,7 @@ namespace plug::test
         constexpr fx_pedal_settings settings{FxSlot{value}, effects::OVERDRIVE, 11, 22, 33, 44, 55, 66};
 
         const auto packet = serializeEffectSettings(settings).getBytes();
-        EXPECT_THAT(packet[v1::FXSLOT], Eq(value));
+        EXPECT_EQ(packet[v1::FXSLOT], value);
     }
 
     TEST_F(PacketSerializerTest, serializeEffectSettingsEffectsSetsLoopPosition)
@@ -513,7 +513,7 @@ namespace plug::test
         constexpr fx_pedal_settings settings{FxSlot{value}, effects::OVERDRIVE, 11, 22, 33, 44, 55, 66};
 
         const auto packet = serializeEffectSettings(settings).getBytes();
-        EXPECT_THAT(packet[v1::FXSLOT], Eq(value));
+        EXPECT_EQ(packet[v1::FXSLOT], value);
     }
 
     TEST_F(PacketSerializerTest, serializeEffectSettingsDoesNotSetAdditionalKnobIfNotRequired)
@@ -521,7 +521,7 @@ namespace plug::test
         constexpr fx_pedal_settings settings{FxSlot{2}, effects::OVERDRIVE, 11, 22, 33, 44, 55, 66};
 
         const auto packet = serializeEffectSettings(settings).getBytes();
-        EXPECT_THAT(packet[v1::KNOB6], Eq(0x00));
+        EXPECT_EQ(packet[v1::KNOB6], 0x00);
     }
 
     TEST_F(PacketSerializerTest, serializeEffectSettingsSetSAdditionalKnobIfRequired)
@@ -531,10 +531,10 @@ namespace plug::test
             return serializeEffectSettings(fx_pedal_settings{FxSlot{1}, e, 0, 0, 0, 0, 0, knob6}).getBytes();
         };
 
-        EXPECT_THAT(serializeWithType(effects::MONO_ECHO_FILTER, 1)[v1::KNOB6], Eq(1));
-        EXPECT_THAT(serializeWithType(effects::STEREO_ECHO_FILTER, 2)[v1::KNOB6], Eq(2));
-        EXPECT_THAT(serializeWithType(effects::TAPE_DELAY, 3)[v1::KNOB6], Eq(3));
-        EXPECT_THAT(serializeWithType(effects::STEREO_TAPE_DELAY, 4)[v1::KNOB6], Eq(4));
+        EXPECT_EQ(serializeWithType(effects::MONO_ECHO_FILTER, 1)[v1::KNOB6], 1);
+        EXPECT_EQ(serializeWithType(effects::STEREO_ECHO_FILTER, 2)[v1::KNOB6], 2);
+        EXPECT_EQ(serializeWithType(effects::TAPE_DELAY, 3)[v1::KNOB6], 3);
+        EXPECT_EQ(serializeWithType(effects::STEREO_TAPE_DELAY, 4)[v1::KNOB6], 4);
     }
 
     TEST_F(PacketSerializerTest, serializeEffectSettingsDspAndEffectIdData)
@@ -758,7 +758,7 @@ namespace plug::test
         std::copy(name.cbegin(), std::next(name.cbegin(), nameLength), std::next(expected.begin(), v1::NAME));
 
         const auto packet = serializeSaveEffectName(0, name, {effect}).getBytes();
-        EXPECT_THAT(packet[v1::NAME + 24], Eq('\0'));
+        EXPECT_EQ(packet[v1::NAME + 24], '\0');
     }
 
     TEST_F(PacketSerializerTest, serializeSaveEffectPacketData)
@@ -883,8 +883,8 @@ namespace plug::test
 
         const auto result = decodePresetListFromData(data);
         EXPECT_THAT(result, SizeIs(2));
-        EXPECT_THAT(result[0], StrEq(name1));
-        EXPECT_THAT(result[1], StrEq(name2));
+        EXPECT_EQ(result[0], name1);
+        EXPECT_EQ(result[1], name2);
     }
 
     TEST_F(PacketSerializerTest, decodePresetListLimitsToMaxReceiveSize)
@@ -902,7 +902,7 @@ namespace plug::test
         std::vector<Packet<NamePayload>> dataFull = dataReduced;
         dataFull.insert(dataFull.end(), dataReduced.cbegin(), dataReduced.cend());
 
-        EXPECT_THAT(dataFull.size(), Eq(2 * dataReduced.size()));
+        EXPECT_EQ(dataFull.size(), 2u * dataReduced.size());
 
         const auto resultReduced = decodePresetListFromData(dataReduced);
         EXPECT_THAT(resultReduced, SizeIs(24));
@@ -938,7 +938,7 @@ namespace plug::test
         *nameEnd = '\0';
 
         const auto result = decodeNameFromData(fromRawData<NamePayload>(data[0]));
-        EXPECT_THAT(result, Eq(name));
+        EXPECT_EQ(result, name);
     }
 
     TEST_F(PacketSerializerTest, decodeNameFromDataLimitsToLength)
@@ -949,8 +949,8 @@ namespace plug::test
         std::copy(name.cbegin(), name.cend(), std::next(data[0].begin(), 16));
 
         const auto result = decodeNameFromData(fromRawData<NamePayload>(data[0]));
-        EXPECT_THAT(result, Eq(name.substr(0, nameLength)));
-        EXPECT_THAT(nameLength, Eq(result.size()));
+        EXPECT_EQ(result, name.substr(0, nameLength));
+        EXPECT_EQ(nameLength, result.size());
     }
 
     TEST_F(PacketSerializerTest, decodeAmpFromData)
@@ -975,23 +975,23 @@ namespace plug::test
         data[6][v1::USB_GAIN] = 0xe1;
 
         const auto result = decodeAmpFromData(fromRawData<AmpPayload>(data[1]), fromRawData<AmpPayload>(data[6]));
-        EXPECT_THAT(result.amp_num, Eq(amps::BRITISH_80S));
-        EXPECT_THAT(result.gain, Eq(0xaa));
-        EXPECT_THAT(result.volume, Eq(0x10));
-        EXPECT_THAT(result.treble, Eq(0x20));
-        EXPECT_THAT(result.middle, Eq(0x30));
-        EXPECT_THAT(result.bass, Eq(0x40));
-        EXPECT_THAT(result.cabinet, Eq(cabinets::cab65DLX));
-        EXPECT_THAT(result.noise_gate, Eq(0x02));
-        EXPECT_THAT(result.master_vol, Eq(0x04));
-        EXPECT_THAT(result.gain2, Eq(0x05));
-        EXPECT_THAT(result.presence, Eq(0x15));
-        EXPECT_THAT(result.threshold, Eq(0x16));
-        EXPECT_THAT(result.depth, Eq(0x21));
-        EXPECT_THAT(result.bias, Eq(0x19));
-        EXPECT_THAT(result.sag, Eq(0x09));
-        EXPECT_THAT(result.brightness, Eq(true));
-        EXPECT_THAT(result.usb_gain, Eq(0xe1));
+        EXPECT_EQ(result.amp_num, amps::BRITISH_80S);
+        EXPECT_EQ(result.gain, 0xaa);
+        EXPECT_EQ(result.volume, 0x10);
+        EXPECT_EQ(result.treble, 0x20);
+        EXPECT_EQ(result.middle, 0x30);
+        EXPECT_EQ(result.bass, 0x40);
+        EXPECT_EQ(result.cabinet, cabinets::cab65DLX);
+        EXPECT_EQ(result.noise_gate, 0x02);
+        EXPECT_EQ(result.master_vol, 0x04);
+        EXPECT_EQ(result.gain2, 0x05);
+        EXPECT_EQ(result.presence, 0x15);
+        EXPECT_EQ(result.threshold, 0x16);
+        EXPECT_EQ(result.depth, 0x21);
+        EXPECT_EQ(result.bias, 0x19);
+        EXPECT_EQ(result.sag, 0x09);
+        EXPECT_EQ(result.brightness, true);
+        EXPECT_EQ(result.usb_gain, 0xe1);
     }
 
     TEST_F(PacketSerializerTest, decodeAmpFromDataAmps)
@@ -1001,18 +1001,18 @@ namespace plug::test
             return decodeAmpFromData(ampPackage(id), emptyAmpPayload).amp_num;
         };
 
-        EXPECT_THAT(decodeWithId(0x67), Eq(amps::FENDER_57_DELUXE));
-        EXPECT_THAT(decodeWithId(0x64), Eq(amps::FENDER_59_BASSMAN));
-        EXPECT_THAT(decodeWithId(0x7c), Eq(amps::FENDER_57_CHAMP));
-        EXPECT_THAT(decodeWithId(0x53), Eq(amps::FENDER_65_DELUXE_REVERB));
-        EXPECT_THAT(decodeWithId(0x6a), Eq(amps::FENDER_65_PRINCETON));
-        EXPECT_THAT(decodeWithId(0x75), Eq(amps::FENDER_65_TWIN_REVERB));
-        EXPECT_THAT(decodeWithId(0x72), Eq(amps::FENDER_SUPER_SONIC));
-        EXPECT_THAT(decodeWithId(0x61), Eq(amps::BRITISH_60S));
-        EXPECT_THAT(decodeWithId(0x79), Eq(amps::BRITISH_70S));
-        EXPECT_THAT(decodeWithId(0x5e), Eq(amps::BRITISH_80S));
-        EXPECT_THAT(decodeWithId(0x5d), Eq(amps::AMERICAN_90S));
-        EXPECT_THAT(decodeWithId(0x6d), Eq(amps::METAL_2000));
+        EXPECT_EQ(decodeWithId(0x67), amps::FENDER_57_DELUXE);
+        EXPECT_EQ(decodeWithId(0x64), amps::FENDER_59_BASSMAN);
+        EXPECT_EQ(decodeWithId(0x7c), amps::FENDER_57_CHAMP);
+        EXPECT_EQ(decodeWithId(0x53), amps::FENDER_65_DELUXE_REVERB);
+        EXPECT_EQ(decodeWithId(0x6a), amps::FENDER_65_PRINCETON);
+        EXPECT_EQ(decodeWithId(0x75), amps::FENDER_65_TWIN_REVERB);
+        EXPECT_EQ(decodeWithId(0x72), amps::FENDER_SUPER_SONIC);
+        EXPECT_EQ(decodeWithId(0x61), amps::BRITISH_60S);
+        EXPECT_EQ(decodeWithId(0x79), amps::BRITISH_70S);
+        EXPECT_EQ(decodeWithId(0x5e), amps::BRITISH_80S);
+        EXPECT_EQ(decodeWithId(0x5d), amps::AMERICAN_90S);
+        EXPECT_EQ(decodeWithId(0x6d), amps::METAL_2000);
     }
 
     TEST_F(PacketSerializerTest, decodeAmpFromDataThrowsOnInvalidAmpId)
@@ -1026,19 +1026,19 @@ namespace plug::test
         {
             return decodeAmpFromData(cabinetPackage(id), emptyAmpPayload).cabinet;
         };
-        EXPECT_THAT(decodeWithId(0x00), Eq(cabinets::OFF));
-        EXPECT_THAT(decodeWithId(0x01), Eq(cabinets::cab57DLX));
-        EXPECT_THAT(decodeWithId(0x02), Eq(cabinets::cabBSSMN));
-        EXPECT_THAT(decodeWithId(0x03), Eq(cabinets::cab65DLX));
-        EXPECT_THAT(decodeWithId(0x04), Eq(cabinets::cab65PRN));
-        EXPECT_THAT(decodeWithId(0x05), Eq(cabinets::cabCHAMP));
-        EXPECT_THAT(decodeWithId(0x06), Eq(cabinets::cab4x12M));
-        EXPECT_THAT(decodeWithId(0x07), Eq(cabinets::cab2x12C));
-        EXPECT_THAT(decodeWithId(0x08), Eq(cabinets::cab4x12G));
-        EXPECT_THAT(decodeWithId(0x09), Eq(cabinets::cab65TWN));
-        EXPECT_THAT(decodeWithId(0x0a), Eq(cabinets::cab4x12V));
-        EXPECT_THAT(decodeWithId(0x0b), Eq(cabinets::cabSS212));
-        EXPECT_THAT(decodeWithId(0x0c), Eq(cabinets::cabSS112));
+        EXPECT_EQ(decodeWithId(0x00), cabinets::OFF);
+        EXPECT_EQ(decodeWithId(0x01), cabinets::cab57DLX);
+        EXPECT_EQ(decodeWithId(0x02), cabinets::cabBSSMN);
+        EXPECT_EQ(decodeWithId(0x03), cabinets::cab65DLX);
+        EXPECT_EQ(decodeWithId(0x04), cabinets::cab65PRN);
+        EXPECT_EQ(decodeWithId(0x05), cabinets::cabCHAMP);
+        EXPECT_EQ(decodeWithId(0x06), cabinets::cab4x12M);
+        EXPECT_EQ(decodeWithId(0x07), cabinets::cab2x12C);
+        EXPECT_EQ(decodeWithId(0x08), cabinets::cab4x12G);
+        EXPECT_EQ(decodeWithId(0x09), cabinets::cab65TWN);
+        EXPECT_EQ(decodeWithId(0x0a), cabinets::cab4x12V);
+        EXPECT_EQ(decodeWithId(0x0b), cabinets::cabSS212);
+        EXPECT_EQ(decodeWithId(0x0c), cabinets::cabSS112);
     }
 
     TEST_F(PacketSerializerTest, decodeAmpFromDataThrowsOnInvalidCabinetId)
@@ -1062,15 +1062,15 @@ namespace plug::test
         payload.fromBytes(data);
 
         const auto result = decodeEffectsFromData({{emptyEffectPayload, payload, emptyEffectPayload, emptyEffectPayload}});
-        EXPECT_THAT(result[1].slot.id(), Eq(0x01));
+        EXPECT_EQ(result[1].slot.id(), 0x01);
         EXPECT_THAT(result[1].slot.isFxLoop(), IsFalse());
-        EXPECT_THAT(result[1].knob1, Eq(0x11));
-        EXPECT_THAT(result[1].knob2, Eq(0x22));
-        EXPECT_THAT(result[1].knob3, Eq(0x33));
-        EXPECT_THAT(result[1].knob4, Eq(0x44));
-        EXPECT_THAT(result[1].knob5, Eq(0x55));
-        EXPECT_THAT(result[1].knob6, Eq(0x66));
-        EXPECT_THAT(result[1].effect_num, Eq(effects::WAH));
+        EXPECT_EQ(result[1].knob1, 0x11);
+        EXPECT_EQ(result[1].knob2, 0x22);
+        EXPECT_EQ(result[1].knob3, 0x33);
+        EXPECT_EQ(result[1].knob4, 0x44);
+        EXPECT_EQ(result[1].knob5, 0x55);
+        EXPECT_EQ(result[1].knob6, 0x66);
+        EXPECT_EQ(result[1].effect_num, effects::WAH);
     }
 
     TEST_F(PacketSerializerTest, decodeEffectsFromDataEffectsValues)
@@ -1079,52 +1079,52 @@ namespace plug::test
         {
             return decodeEffectsFromData(effectPackage(id))[0].effect_num;
         };
-        EXPECT_THAT(decodeWithId(0x00), Eq(effects::EMPTY));
-        EXPECT_THAT(decodeWithId(0x3c), Eq(effects::OVERDRIVE));
-        EXPECT_THAT(decodeWithId(0x49), Eq(effects::WAH));
-        EXPECT_THAT(decodeWithId(0x4a), Eq(effects::TOUCH_WAH));
-        EXPECT_THAT(decodeWithId(0x1a), Eq(effects::FUZZ));
-        EXPECT_THAT(decodeWithId(0x1c), Eq(effects::FUZZ_TOUCH_WAH));
-        EXPECT_THAT(decodeWithId(0x88), Eq(effects::SIMPLE_COMP));
-        EXPECT_THAT(decodeWithId(0x07), Eq(effects::COMPRESSOR));
-        EXPECT_THAT(decodeWithId(0x12), Eq(effects::SINE_CHORUS));
-        EXPECT_THAT(decodeWithId(0x13), Eq(effects::TRIANGLE_CHORUS));
-        EXPECT_THAT(decodeWithId(0x18), Eq(effects::SINE_FLANGER));
-        EXPECT_THAT(decodeWithId(0x19), Eq(effects::TRIANGLE_FLANGER));
-        EXPECT_THAT(decodeWithId(0x2d), Eq(effects::VIBRATONE));
-        EXPECT_THAT(decodeWithId(0x40), Eq(effects::VINTAGE_TREMOLO));
-        EXPECT_THAT(decodeWithId(0x41), Eq(effects::SINE_TREMOLO));
-        EXPECT_THAT(decodeWithId(0x22), Eq(effects::RING_MODULATOR));
-        EXPECT_THAT(decodeWithId(0x29), Eq(effects::STEP_FILTER));
-        EXPECT_THAT(decodeWithId(0x4f), Eq(effects::PHASER));
-        EXPECT_THAT(decodeWithId(0x1f), Eq(effects::PITCH_SHIFTER));
-        EXPECT_THAT(decodeWithId(0x16), Eq(effects::MONO_DELAY));
-        EXPECT_THAT(decodeWithId(0x43), Eq(effects::MONO_ECHO_FILTER));
-        EXPECT_THAT(decodeWithId(0x48), Eq(effects::STEREO_ECHO_FILTER));
-        EXPECT_THAT(decodeWithId(0x44), Eq(effects::MULTITAP_DELAY));
-        EXPECT_THAT(decodeWithId(0x45), Eq(effects::PING_PONG_DELAY));
-        EXPECT_THAT(decodeWithId(0x15), Eq(effects::DUCKING_DELAY));
-        EXPECT_THAT(decodeWithId(0x46), Eq(effects::REVERSE_DELAY));
-        EXPECT_THAT(decodeWithId(0x2b), Eq(effects::TAPE_DELAY));
-        EXPECT_THAT(decodeWithId(0x2a), Eq(effects::STEREO_TAPE_DELAY));
-        EXPECT_THAT(decodeWithId(0x24), Eq(effects::SMALL_HALL_REVERB));
-        EXPECT_THAT(decodeWithId(0x3a), Eq(effects::LARGE_HALL_REVERB));
-        EXPECT_THAT(decodeWithId(0x26), Eq(effects::SMALL_ROOM_REVERB));
-        EXPECT_THAT(decodeWithId(0x3b), Eq(effects::LARGE_ROOM_REVERB));
-        EXPECT_THAT(decodeWithId(0x4e), Eq(effects::SMALL_PLATE_REVERB));
-        EXPECT_THAT(decodeWithId(0x4b), Eq(effects::LARGE_PLATE_REVERB));
-        EXPECT_THAT(decodeWithId(0x4c), Eq(effects::AMBIENT_REVERB));
-        EXPECT_THAT(decodeWithId(0x4d), Eq(effects::ARENA_REVERB));
-        EXPECT_THAT(decodeWithId(0x21), Eq(effects::FENDER_63_SPRING_REVERB));
-        EXPECT_THAT(decodeWithId(0x0b), Eq(effects::FENDER_65_SPRING_REVERB));
-        EXPECT_THAT(decodeWithId(0x103), Eq(effects::RANGER_BOOST));
-        EXPECT_THAT(decodeWithId(0xba), Eq(effects::GREENBOX));
-        EXPECT_THAT(decodeWithId(0x110), Eq(effects::ORANGEBOX));
-        EXPECT_THAT(decodeWithId(0x111), Eq(effects::BLACKBOX));
-        EXPECT_THAT(decodeWithId(0x10f), Eq(effects::BIG_FUZZ));
-        EXPECT_THAT(decodeWithId(0xf4), Eq(effects::WAH_MOD));
-        EXPECT_THAT(decodeWithId(0xf5), Eq(effects::TOUCH_WAH_MOD));
-        EXPECT_THAT(decodeWithId(0x101f), Eq(effects::DIATONIC_PITCH_SHIFTER));
+        EXPECT_EQ(decodeWithId(0x00), effects::EMPTY);
+        EXPECT_EQ(decodeWithId(0x3c), effects::OVERDRIVE);
+        EXPECT_EQ(decodeWithId(0x49), effects::WAH);
+        EXPECT_EQ(decodeWithId(0x4a), effects::TOUCH_WAH);
+        EXPECT_EQ(decodeWithId(0x1a), effects::FUZZ);
+        EXPECT_EQ(decodeWithId(0x1c), effects::FUZZ_TOUCH_WAH);
+        EXPECT_EQ(decodeWithId(0x88), effects::SIMPLE_COMP);
+        EXPECT_EQ(decodeWithId(0x07), effects::COMPRESSOR);
+        EXPECT_EQ(decodeWithId(0x12), effects::SINE_CHORUS);
+        EXPECT_EQ(decodeWithId(0x13), effects::TRIANGLE_CHORUS);
+        EXPECT_EQ(decodeWithId(0x18), effects::SINE_FLANGER);
+        EXPECT_EQ(decodeWithId(0x19), effects::TRIANGLE_FLANGER);
+        EXPECT_EQ(decodeWithId(0x2d), effects::VIBRATONE);
+        EXPECT_EQ(decodeWithId(0x40), effects::VINTAGE_TREMOLO);
+        EXPECT_EQ(decodeWithId(0x41), effects::SINE_TREMOLO);
+        EXPECT_EQ(decodeWithId(0x22), effects::RING_MODULATOR);
+        EXPECT_EQ(decodeWithId(0x29), effects::STEP_FILTER);
+        EXPECT_EQ(decodeWithId(0x4f), effects::PHASER);
+        EXPECT_EQ(decodeWithId(0x1f), effects::PITCH_SHIFTER);
+        EXPECT_EQ(decodeWithId(0x16), effects::MONO_DELAY);
+        EXPECT_EQ(decodeWithId(0x43), effects::MONO_ECHO_FILTER);
+        EXPECT_EQ(decodeWithId(0x48), effects::STEREO_ECHO_FILTER);
+        EXPECT_EQ(decodeWithId(0x44), effects::MULTITAP_DELAY);
+        EXPECT_EQ(decodeWithId(0x45), effects::PING_PONG_DELAY);
+        EXPECT_EQ(decodeWithId(0x15), effects::DUCKING_DELAY);
+        EXPECT_EQ(decodeWithId(0x46), effects::REVERSE_DELAY);
+        EXPECT_EQ(decodeWithId(0x2b), effects::TAPE_DELAY);
+        EXPECT_EQ(decodeWithId(0x2a), effects::STEREO_TAPE_DELAY);
+        EXPECT_EQ(decodeWithId(0x24), effects::SMALL_HALL_REVERB);
+        EXPECT_EQ(decodeWithId(0x3a), effects::LARGE_HALL_REVERB);
+        EXPECT_EQ(decodeWithId(0x26), effects::SMALL_ROOM_REVERB);
+        EXPECT_EQ(decodeWithId(0x3b), effects::LARGE_ROOM_REVERB);
+        EXPECT_EQ(decodeWithId(0x4e), effects::SMALL_PLATE_REVERB);
+        EXPECT_EQ(decodeWithId(0x4b), effects::LARGE_PLATE_REVERB);
+        EXPECT_EQ(decodeWithId(0x4c), effects::AMBIENT_REVERB);
+        EXPECT_EQ(decodeWithId(0x4d), effects::ARENA_REVERB);
+        EXPECT_EQ(decodeWithId(0x21), effects::FENDER_63_SPRING_REVERB);
+        EXPECT_EQ(decodeWithId(0x0b), effects::FENDER_65_SPRING_REVERB);
+        EXPECT_EQ(decodeWithId(0x103), effects::RANGER_BOOST);
+        EXPECT_EQ(decodeWithId(0xba), effects::GREENBOX);
+        EXPECT_EQ(decodeWithId(0x110), effects::ORANGEBOX);
+        EXPECT_EQ(decodeWithId(0x111), effects::BLACKBOX);
+        EXPECT_EQ(decodeWithId(0x10f), effects::BIG_FUZZ);
+        EXPECT_EQ(decodeWithId(0xf4), effects::WAH_MOD);
+        EXPECT_EQ(decodeWithId(0xf5), effects::TOUCH_WAH_MOD);
+        EXPECT_EQ(decodeWithId(0x101f), effects::DIATONIC_PITCH_SHIFTER);
     }
 
     TEST_F(PacketSerializerTest, decodeEffectsFromDataSetsPositionInput)
@@ -1137,13 +1137,13 @@ namespace plug::test
 
         const auto result = decodeEffectsFromData({{fromRawData<EffectPayload>(data[2]), fromRawData<EffectPayload>(data[3]),
                                                     fromRawData<EffectPayload>(data[4]), fromRawData<EffectPayload>(data[5])}});
-        EXPECT_THAT(result[0].slot.id(), Eq(0));
+        EXPECT_EQ(result[0].slot.id(), 0);
         EXPECT_THAT(result[0].slot.isFxLoop(), IsFalse());
-        EXPECT_THAT(result[1].slot.id(), Eq(1));
+        EXPECT_EQ(result[1].slot.id(), 1);
         EXPECT_THAT(result[1].slot.isFxLoop(), IsFalse());
-        EXPECT_THAT(result[2].slot.id(), Eq(2));
+        EXPECT_EQ(result[2].slot.id(), 2);
         EXPECT_THAT(result[2].slot.isFxLoop(), IsFalse());
-        EXPECT_THAT(result[3].slot.id(), Eq(3));
+        EXPECT_EQ(result[3].slot.id(), 3);
         EXPECT_THAT(result[3].slot.isFxLoop(), IsFalse());
     }
 
@@ -1157,13 +1157,13 @@ namespace plug::test
 
         const auto result = decodeEffectsFromData({{fromRawData<EffectPayload>(data[2]), fromRawData<EffectPayload>(data[3]),
                                                     fromRawData<EffectPayload>(data[4]), fromRawData<EffectPayload>(data[5])}});
-        EXPECT_THAT(result[0].slot.id(), Eq(4));
+        EXPECT_EQ(result[0].slot.id(), 4);
         EXPECT_THAT(result[0].slot.isFxLoop(), IsTrue());
-        EXPECT_THAT(result[1].slot.id(), Eq(5));
+        EXPECT_EQ(result[1].slot.id(), 5);
         EXPECT_THAT(result[1].slot.isFxLoop(), IsTrue());
-        EXPECT_THAT(result[2].slot.id(), Eq(6));
+        EXPECT_EQ(result[2].slot.id(), 6);
         EXPECT_THAT(result[2].slot.isFxLoop(), IsTrue());
-        EXPECT_THAT(result[3].slot.id(), Eq(7));
+        EXPECT_EQ(result[3].slot.id(), 7);
         EXPECT_THAT(result[3].slot.isFxLoop(), IsTrue());
     }
 }

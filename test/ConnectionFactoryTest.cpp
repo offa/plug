@@ -22,7 +22,6 @@
 #include "com/CommunicationException.h"
 #include "com/Mustang.h"
 #include "mocks/UsbDeviceMock.h"
-#include <gmock/gmock-spec-builders.h>
 #include <gmock/gmock.h>
 #include <memory>
 

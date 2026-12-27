@@ -23,6 +23,7 @@
 #include <gmock/gmock.h>
 #include <array>
 #include <cstdint>
+#include <optional>
 
 
 namespace plug::test
@@ -39,13 +40,14 @@ namespace plug::test
 
         for (const auto pid : supportedPids)
         {
+            SCOPED_TRACE(pid);
             const auto* definition = findProfile(0x1ed8, pid);
             ASSERT_THAT(definition, NotNull()) << "Missing profile for PID " << pid;
-            EXPECT_THAT(definition->descriptor.id.family, StrEq("mustang"));
+            EXPECT_EQ(definition->descriptor.id.family, "mustang");
 
             const auto matched = matchProfile(DeviceInfo{"device", "Mustang", 0x1ed8, pid});
             ASSERT_TRUE(matched.has_value());
-            EXPECT_THAT(matched->id, Eq(definition->descriptor.id));
+            EXPECT_EQ(matched->id, definition->descriptor.id);
         }
 
         EXPECT_THAT(findProfile(0x1ed8, 0x0037), IsNull());
@@ -87,6 +89,7 @@ namespace plug::test
     {
         for (const auto& definition : profiles())
         {
+            SCOPED_TRACE(definition.descriptor.id.model);
             const auto v2 = definition.descriptor.id.model.find(".v2") != std::string::npos;
 
             const auto* amps = findChoiceCatalog(definition.descriptor, "amps");
@@ -94,8 +97,8 @@ namespace plug::test
             ASSERT_THAT(amps, NotNull());
             ASSERT_THAT(effects, NotNull());
 
-            EXPECT_THAT(findChoice(*amps, "studio_preamp") != nullptr, Eq(v2));
-            EXPECT_THAT(findChoice(*effects, "ranger_boost") != nullptr, Eq(v2));
+            EXPECT_EQ(findChoice(*amps, "studio_preamp") != nullptr, v2);
+            EXPECT_EQ(findChoice(*effects, "ranger_boost") != nullptr, v2);
             EXPECT_THAT(findChoice(*amps, "fender_57_deluxe"), NotNull());
             EXPECT_THAT(findChoice(*effects, "overdrive"), NotNull());
         }
@@ -104,13 +107,29 @@ namespace plug::test
 
     TEST(MustangProfileTest, recordsPresetLimitsFromTheReference)
     {
-        EXPECT_THAT(findProfile(0x1ed8, 0x0004)->descriptor.presetLimit, Optional(Eq(std::size_t{24})));
-        EXPECT_THAT(findProfile(0x1ed8, 0x0005)->descriptor.presetLimit, Optional(Eq(std::size_t{100})));
-        EXPECT_FALSE(findProfile(0x1ed8, 0x000a)->descriptor.presetLimit.has_value());
-        EXPECT_FALSE(findProfile(0x1ed8, 0x0010)->descriptor.presetLimit.has_value());
-        EXPECT_FALSE(findProfile(0x1ed8, 0x0012)->descriptor.presetLimit.has_value());
-        EXPECT_THAT(findProfile(0x1ed8, 0x0014)->descriptor.presetLimit, Optional(Eq(std::size_t{24})));
-        EXPECT_THAT(findProfile(0x1ed8, 0x0016)->descriptor.presetLimit, Optional(Eq(std::size_t{100})));
+        struct ExpectedPresetLimit
+        {
+            std::uint16_t productId;
+            std::optional<std::size_t> limit;
+        };
+
+        const std::array<ExpectedPresetLimit, 7> cases{{
+            ExpectedPresetLimit{0x0004, std::size_t{24}},
+            ExpectedPresetLimit{0x0005, std::size_t{100}},
+            ExpectedPresetLimit{0x000a, std::nullopt},
+            ExpectedPresetLimit{0x0010, std::nullopt},
+            ExpectedPresetLimit{0x0012, std::nullopt},
+            ExpectedPresetLimit{0x0014, std::size_t{24}},
+            ExpectedPresetLimit{0x0016, std::size_t{100}},
+        }};
+
+        for (const auto& [productId, expectedLimit] : cases)
+        {
+            SCOPED_TRACE(productId);
+            const auto* definition = findProfile(0x1ed8, productId);
+            ASSERT_THAT(definition, NotNull()) << "Missing profile for PID " << productId;
+            EXPECT_THAT(definition->descriptor.presetLimit, Eq(expectedLimit));
+        }
     }
 
 
@@ -143,7 +162,7 @@ namespace plug::test
         const auto* v2Cabinets = findChoiceCatalog(v2->descriptor, "cabinets");
         ASSERT_THAT(v1Cabinets, NotNull());
         ASSERT_THAT(v2Cabinets, NotNull());
-        EXPECT_THAT(v1Cabinets->choices.size(), Eq(v2Cabinets->choices.size()));
+        EXPECT_EQ(v1Cabinets->choices.size(), v2Cabinets->choices.size());
     }
 
 
@@ -153,33 +172,35 @@ namespace plug::test
         ASSERT_THAT(definition, NotNull());
         const auto& profile = definition->descriptor;
 
-        EXPECT_THAT(profile.sections.size(), Eq(6));
-        EXPECT_THAT(profile.slotDescriptors.size(), Eq(8));
-        EXPECT_THAT(profile.slotDescriptors[4].label, StrEq("Effect 5 (FX loop)"));
+        EXPECT_EQ(profile.sections.size(), 6u);
+        EXPECT_EQ(profile.slotDescriptors.size(), 8u);
+        EXPECT_EQ(profile.slotDescriptors[4].label, "Effect 5 (FX loop)");
 
         const auto* presetName = findControl(profile, "preset.name");
         ASSERT_THAT(presetName, NotNull());
-        EXPECT_THAT(presetName->type, Eq(ValueType::text));
+        EXPECT_EQ(presetName->type, ValueType::text);
 
         const auto* ampModel = findControl(profile, "amp.model");
         ASSERT_THAT(ampModel, NotNull());
-        EXPECT_THAT(ampModel->type, Eq(ValueType::choice));
+        EXPECT_EQ(ampModel->type, ValueType::choice);
         EXPECT_THAT(ampModel->choiceCatalog, Optional(Eq(ChoiceCatalogKey{"amps"})));
 
         const auto* noiseGate = findControl(profile, "amp.noiseGate");
         ASSERT_THAT(noiseGate, NotNull());
         ASSERT_TRUE(noiseGate->range.has_value());
-        EXPECT_THAT(noiseGate->range->maximum, Eq(5));
+        EXPECT_EQ(noiseGate->range->maximum, 5);
 
         const auto* effectModel = findControl(profile, "effect.3.model");
         ASSERT_THAT(effectModel, NotNull());
         EXPECT_THAT(effectModel->choiceCatalog, Optional(Eq(ChoiceCatalogKey{"effects"})));
         EXPECT_THAT(findControl(profile, "effect.3.knob6"), NotNull());
-        EXPECT_THAT(findControl(profile, "effect.0.enabled")->type, Eq(ValueType::boolean));
+        const auto* enabled = findControl(profile, "effect.0.enabled");
+        ASSERT_THAT(enabled, NotNull());
+        EXPECT_EQ(enabled->type, ValueType::boolean);
 
         const auto* slots = findChoiceCatalog(profile, "effectSlots");
         ASSERT_THAT(slots, NotNull());
-        EXPECT_THAT(slots->choices.size(), Eq(8));
+        EXPECT_EQ(slots->choices.size(), 8u);
         EXPECT_THAT(findChoice(*slots, "7"), NotNull());
 
         for (const auto& control : profile.controls)
@@ -197,10 +218,10 @@ namespace plug::test
         EXPECT_FALSE(supports(profile, UseCase::firmwareUpdate));
 
         ASSERT_TRUE(profile.interfaceConfig.has_value());
-        EXPECT_THAT(profile.interfaceConfig->interfaceNumber, Eq(0));
-        EXPECT_THAT(profile.interfaceConfig->endpointIn, Eq(0x81));
-        EXPECT_THAT(profile.interfaceConfig->endpointOut, Eq(0x01));
-        EXPECT_THAT(profile.interfaceConfig->transferTimeout.count(), Eq(500));
+        EXPECT_EQ(profile.interfaceConfig->interfaceNumber, 0);
+        EXPECT_EQ(profile.interfaceConfig->endpointIn, 0x81);
+        EXPECT_EQ(profile.interfaceConfig->endpointOut, 0x01);
+        EXPECT_EQ(profile.interfaceConfig->transferTimeout.count(), 500);
     }
 
 
@@ -223,21 +244,21 @@ namespace plug::test
         ASSERT_THAT(noiseGate, NotNull());
         ASSERT_TRUE(cabinet->defaultValue.has_value());
         ASSERT_TRUE(noiseGate->defaultValue.has_value());
-        EXPECT_THAT(std::get<ChoiceValue>(*cabinet->defaultValue).choice, StrEq("cabss112"));
-        EXPECT_THAT(std::get<IntegerValue>(*noiseGate->defaultValue).value, Eq(2));
+        EXPECT_EQ(std::get<ChoiceValue>(*cabinet->defaultValue).choice, "cabss112");
+        EXPECT_EQ(std::get<IntegerValue>(*noiseGate->defaultValue).value, 2);
 
         const auto* overdrive = findChoice(*effects, "overdrive");
         ASSERT_THAT(overdrive, NotNull());
-        EXPECT_THAT(overdrive->group, StrEq("gain"));
-        EXPECT_THAT(overdrive->settings.size(), Eq(6));
+        EXPECT_EQ(overdrive->group, "gain");
+        EXPECT_EQ(overdrive->settings.size(), 6u);
         const auto* level = findChoiceSetting(*overdrive, "knob1");
         ASSERT_THAT(level, NotNull());
         EXPECT_TRUE(level->enabled);
-        EXPECT_THAT(level->label, StrEq("&Level"));
+        EXPECT_EQ(level->label, "&Level");
         EXPECT_TRUE(level->range.has_value());
-        EXPECT_THAT(level->range->maximum, Eq(255));
+        EXPECT_EQ(level->range->maximum, 255);
         ASSERT_TRUE(level->defaultValue.has_value());
-        EXPECT_THAT(std::get<IntegerValue>(*level->defaultValue).value, Eq(0x80));
+        EXPECT_EQ(std::get<IntegerValue>(*level->defaultValue).value, 0x80);
         const auto* disabled = findChoiceSetting(*overdrive, "knob6");
         ASSERT_THAT(disabled, NotNull());
         EXPECT_FALSE(disabled->enabled);
@@ -247,7 +268,7 @@ namespace plug::test
         const auto* type = findChoiceSetting(*simpleComp, "knob1");
         ASSERT_THAT(type, NotNull());
         EXPECT_TRUE(type->range.has_value());
-        EXPECT_THAT(type->range->maximum, Eq(3));
+        EXPECT_EQ(type->range->maximum, 3);
 
         const auto* ampNoiseGate = findControl(profile, "amp.noiseGate");
         ASSERT_THAT(ampNoiseGate, NotNull());
@@ -259,7 +280,8 @@ namespace plug::test
         ASSERT_THAT(v2Effects, NotNull());
         for (const auto& choice : v2Effects->choices)
         {
-            EXPECT_THAT(choice.settings.size(), Eq(6)) << choice.id;
+            SCOPED_TRACE(choice.id);
+            EXPECT_EQ(choice.settings.size(), 6u);
             if (choice.id != "empty")
             {
                 EXPECT_FALSE(choice.group.empty()) << choice.id;

@@ -205,7 +205,7 @@ namespace plug::test
             const auto* control = stateControl(state, key);
             ASSERT_THAT(control, NotNull()) << key;
             ASSERT_TRUE(std::holds_alternative<IntegerValue>(control->value)) << key;
-            EXPECT_THAT(std::get<IntegerValue>(control->value).value, Eq(expected)) << key;
+            EXPECT_EQ(std::get<IntegerValue>(control->value).value, expected) << key;
         }
 
 
@@ -214,7 +214,7 @@ namespace plug::test
             const auto* control = stateControl(state, key);
             ASSERT_THAT(control, NotNull()) << key;
             ASSERT_TRUE(std::holds_alternative<BooleanValue>(control->value)) << key;
-            EXPECT_THAT(std::get<BooleanValue>(control->value).value, Eq(expected)) << key;
+            EXPECT_EQ(std::get<BooleanValue>(control->value).value, expected) << key;
         }
 
 
@@ -223,7 +223,7 @@ namespace plug::test
             const auto* control = stateControl(state, key);
             ASSERT_THAT(control, NotNull()) << key;
             ASSERT_TRUE(std::holds_alternative<ChoiceValue>(control->value)) << key;
-            EXPECT_THAT(std::get<ChoiceValue>(control->value).choice, Eq(std::string{expected})) << key;
+            EXPECT_EQ(std::get<ChoiceValue>(control->value).choice, std::string{expected}) << key;
         }
 
 
@@ -232,7 +232,7 @@ namespace plug::test
             const auto* control = stateControl(state, key);
             ASSERT_THAT(control, NotNull()) << key;
             ASSERT_TRUE(std::holds_alternative<TextValue>(control->value)) << key;
-            EXPECT_THAT(std::get<TextValue>(control->value).text, Eq(std::string{expected})) << key;
+            EXPECT_EQ(std::get<TextValue>(control->value).text, std::string{expected}) << key;
         }
     }
 
@@ -245,7 +245,7 @@ namespace plug::test
 
         const auto matched = family.matchProfile(DeviceInfo{"device", "Mustang", 0x1ed8, 0x0005});
         ASSERT_TRUE(matched.has_value());
-        EXPECT_THAT(matched->id.family, StrEq("mustang"));
+        EXPECT_EQ(matched->id.family, "mustang");
 
         EXPECT_FALSE(family.matchProfile(DeviceInfo{"device", "Unknown", 0x1ed8, 0x0037}).has_value());
 
@@ -253,11 +253,11 @@ namespace plug::test
         const auto unknownDevice = DeviceInfo{"device", "Unknown", 0x1ed8, 0x0037};
         const auto result = family.openSession(unknownDevice, unknownProfile, transport, cancellation, nullptr);
         EXPECT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::unsupportedDevice));
+        EXPECT_EQ(result.error().kind, ErrorKind::unsupportedDevice);
 
         const auto mismatchedResult = family.openSession(DeviceInfo{"device", "Mismatch", 0x1ed8, 0x0004}, unknownProfile, transport, cancellation, nullptr);
         EXPECT_FALSE(mismatchedResult.isSuccess());
-        EXPECT_THAT(mismatchedResult.error().kind, Eq(ErrorKind::unsupportedDevice));
+        EXPECT_EQ(mismatchedResult.error().kind, ErrorKind::unsupportedDevice);
     }
 
 
@@ -321,10 +321,10 @@ namespace plug::test
         expectChoice(state, "effect.3.model", "stereo_tape_delay");
         expectInteger(state, "effect.3.knob6", 18);
 
-        EXPECT_THAT(transport.sent.size(), Eq(3));
-        EXPECT_THAT(transport.readCalls, Eq(2 + 48 + 7 + 1));
+        EXPECT_EQ(transport.sent.size(), 3u);
+        EXPECT_EQ(transport.readCalls, 2u + 48u + 7u + 1u);
         ASSERT_FALSE(progress.empty());
-        EXPECT_THAT(progress.front().phase, Eq(ProgressPhase::loadingState));
+        EXPECT_EQ(progress.front().phase, ProgressPhase::loadingState);
     }
 
 
@@ -372,22 +372,22 @@ namespace plug::test
         expectInteger(state, "effect.0.knob1", 1);
         expectInteger(state, "effect.1.knob1", 7);
 
-        ASSERT_THAT(state.diagnostics.size(), Eq(4));
+        ASSERT_EQ(state.diagnostics.size(), 4u);
         const auto* ampDiagnostic = findDiagnostic(state, "amp.model");
         ASSERT_THAT(ampDiagnostic, NotNull());
-        EXPECT_THAT(ampDiagnostic->code, Eq(std::string{diagnostics::unknownAmpId}));
+        EXPECT_EQ(ampDiagnostic->code, std::string{diagnostics::unknownAmpId});
         EXPECT_THAT(ampDiagnostic->message, HasSubstr("0x3f"));
         const auto* cabinetDiagnostic = findDiagnostic(state, "amp.cabinet");
         ASSERT_THAT(cabinetDiagnostic, NotNull());
-        EXPECT_THAT(cabinetDiagnostic->code, Eq(std::string{diagnostics::unknownCabinetId}));
+        EXPECT_EQ(cabinetDiagnostic->code, std::string{diagnostics::unknownCabinetId});
         EXPECT_THAT(cabinetDiagnostic->message, HasSubstr("0x2f"));
         const auto* effectDiagnostic = findDiagnostic(state, "effect.1.model");
         ASSERT_THAT(effectDiagnostic, NotNull());
-        EXPECT_THAT(effectDiagnostic->code, Eq(std::string{diagnostics::unknownEffectId}));
+        EXPECT_EQ(effectDiagnostic->code, std::string{diagnostics::unknownEffectId});
         EXPECT_THAT(effectDiagnostic->message, HasSubstr("0x1234"));
         const auto* v2EffectDiagnostic = findDiagnostic(state, "effect.3.model");
         ASSERT_THAT(v2EffectDiagnostic, NotNull());
-        EXPECT_THAT(v2EffectDiagnostic->code, Eq(std::string{diagnostics::unknownEffectId}));
+        EXPECT_EQ(v2EffectDiagnostic->code, std::string{diagnostics::unknownEffectId});
         EXPECT_THAT(v2EffectDiagnostic->message, HasSubstr("0x00f4"));
     }
 
@@ -404,9 +404,9 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto result = session->readState(cancellation, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::malformedResponse));
-        EXPECT_THAT(transport.sent.size(), Eq(1));
-        EXPECT_THAT(transport.readCalls, Eq(1));
+        EXPECT_EQ(result.error().kind, ErrorKind::malformedResponse);
+        EXPECT_EQ(transport.sent.size(), 1u);
+        EXPECT_EQ(transport.readCalls, 1u);
     }
 
 
@@ -439,7 +439,7 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto result = session->readState(cancellation, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::malformedResponse));
+        EXPECT_EQ(result.error().kind, ErrorKind::malformedResponse);
         EXPECT_THAT(result.error().message, HasSubstr("Incomplete load response"));
     }
 
@@ -475,7 +475,7 @@ namespace plug::test
         const auto result = session->readState(cancellation, nullptr);
         ASSERT_TRUE(result.isSuccess());
         expectText(result.value(), "preset.name", "Timeout Tail");
-        EXPECT_THAT(transport.readCalls, Eq(2 + (*profile.presetLimit * 2) + 7 + 1));
+        EXPECT_EQ(transport.readCalls, 2u + (*profile.presetLimit * 2u) + 7u + 1u);
     }
 
 
@@ -512,7 +512,7 @@ namespace plug::test
         ASSERT_TRUE(result.isSuccess());
         expectText(result.value(), "preset.name", "Extra Tail");
         expectChoice(result.value(), "effect.1.model", "overdrive");
-        EXPECT_THAT(transport.readCalls, Eq(2 + (*profile.presetLimit * 2) + 7 + 1 + 1));
+        EXPECT_EQ(transport.readCalls, 2u + (*profile.presetLimit * 2u) + 7u + 1u + 1u);
     }
 
 
@@ -531,8 +531,8 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto result = session->readState(cancellation, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::timeout));
-        EXPECT_THAT(transport.readCalls, Eq(2 + 10 + 1));
+        EXPECT_EQ(result.error().kind, ErrorKind::timeout);
+        EXPECT_EQ(transport.readCalls, 2u + 10u + 1u);
     }
 
 
@@ -551,9 +551,9 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto result = session->readState(cancellation, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::timeout));
-        EXPECT_THAT(transport.sent.size(), Eq(3));
-        EXPECT_THAT(transport.readCalls, Eq(3));
+        EXPECT_EQ(result.error().kind, ErrorKind::timeout);
+        EXPECT_EQ(transport.sent.size(), 3u);
+        EXPECT_EQ(transport.readCalls, 3u);
     }
 
 
@@ -569,9 +569,9 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto result = session->readState(cancellation, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::timeout));
+        EXPECT_EQ(result.error().kind, ErrorKind::timeout);
         EXPECT_THAT(result.error().message, HasSubstr("Missing command response"));
-        EXPECT_THAT(transport.readCalls, Eq(1));
+        EXPECT_EQ(transport.readCalls, 1u);
     }
 
 
@@ -587,9 +587,9 @@ namespace plug::test
 
         const auto result = session->readState(cancellation, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::cancelled));
+        EXPECT_EQ(result.error().kind, ErrorKind::cancelled);
         EXPECT_THAT(transport.sent, IsEmpty());
-        EXPECT_THAT(transport.readCalls, Eq(0));
+        EXPECT_EQ(transport.readCalls, 0u);
     }
 
 
@@ -624,9 +624,9 @@ namespace plug::test
 
         const auto result = session->readState(cancellation, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::cancelled));
-        EXPECT_THAT(transport.readCalls, Eq(3));
-        EXPECT_THAT(transport.sent.size(), Eq(3));
+        EXPECT_EQ(result.error().kind, ErrorKind::cancelled);
+        EXPECT_EQ(transport.readCalls, 3u);
+        EXPECT_EQ(transport.sent.size(), 3u);
     }
 
 
@@ -645,9 +645,9 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto result = session->readState(cancellation, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::disconnected));
-        EXPECT_THAT(transport.readCalls, Eq(3));
-        EXPECT_THAT(transport.sent.size(), Eq(3));
+        EXPECT_EQ(result.error().kind, ErrorKind::disconnected);
+        EXPECT_EQ(transport.readCalls, 3u);
+        EXPECT_EQ(transport.sent.size(), 3u);
     }
 
 
@@ -677,10 +677,10 @@ namespace plug::test
                                                   { progress.push_back(update); });
 
         ASSERT_TRUE(status.isSuccess());
-        ASSERT_THAT(transport.sent.size(), Eq(8));
-        EXPECT_THAT(transport.readCalls, Eq(8));
+        ASSERT_EQ(transport.sent.size(), 8u);
+        EXPECT_EQ(transport.readCalls, 8u);
         ASSERT_FALSE(progress.empty());
-        EXPECT_THAT(progress.front().phase, Eq(ProgressPhase::applying));
+        EXPECT_EQ(progress.front().phase, ProgressPhase::applying);
 
         constexpr amp_settings expectedAmp{amps::BRITISH_60S, 7, 0, 0, 0, 0,
                                            cabinets::OFF, 0, 0, 0, 0, 0, 0, 0, 0, true, 0};
@@ -692,14 +692,14 @@ namespace plug::test
         const auto clearEffectBytes = toBuffer(com::serializeClearEffectSettings(expectedEffect).getBytes());
         const auto effectBytes = toBuffer(com::serializeEffectSettings(expectedEffect).getBytes());
 
-        EXPECT_THAT(transport.sent[0], Eq(ampBytes));
-        EXPECT_THAT(transport.sent[1], Eq(applyBytes));
-        EXPECT_THAT(transport.sent[2], Eq(usbGainBytes));
-        EXPECT_THAT(transport.sent[3], Eq(applyBytes));
-        EXPECT_THAT(transport.sent[4], Eq(clearEffectBytes));
-        EXPECT_THAT(transport.sent[5], Eq(applyBytes));
-        EXPECT_THAT(transport.sent[6], Eq(effectBytes));
-        EXPECT_THAT(transport.sent[7], Eq(applyBytes));
+        EXPECT_EQ(transport.sent[0], ampBytes);
+        EXPECT_EQ(transport.sent[1], applyBytes);
+        EXPECT_EQ(transport.sent[2], usbGainBytes);
+        EXPECT_EQ(transport.sent[3], applyBytes);
+        EXPECT_EQ(transport.sent[4], clearEffectBytes);
+        EXPECT_EQ(transport.sent[5], applyBytes);
+        EXPECT_EQ(transport.sent[6], effectBytes);
+        EXPECT_EQ(transport.sent[7], applyBytes);
     }
 
 
@@ -719,12 +719,12 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto status = session->applyChanges(changes, cancellation, nullptr);
         ASSERT_TRUE(status.isSuccess());
-        ASSERT_THAT(transport.sent.size(), Eq(2));
-        EXPECT_THAT(transport.readCalls, Eq(2));
+        ASSERT_EQ(transport.sent.size(), 2u);
+        EXPECT_EQ(transport.readCalls, 2u);
 
         constexpr fx_pedal_settings expectedEffect{FxSlot{2}, effects::OVERDRIVE, 0, 0, 0, 0, 0, 0, false};
-        EXPECT_THAT(transport.sent[0], Eq(toBuffer(com::serializeClearEffectSettings(expectedEffect).getBytes())));
-        EXPECT_THAT(transport.sent[1], Eq(toBuffer(com::serializeApplyCommand().getBytes())));
+        EXPECT_EQ(transport.sent[0], toBuffer(com::serializeClearEffectSettings(expectedEffect).getBytes()));
+        EXPECT_EQ(transport.sent[1], toBuffer(com::serializeApplyCommand().getBytes()));
     }
 
 
@@ -742,24 +742,24 @@ namespace plug::test
         };
         const auto rangeStatus = session->applyChanges(outOfRange, cancellation, nullptr);
         ASSERT_FALSE(rangeStatus.isSuccess());
-        EXPECT_THAT(rangeStatus.error().kind, Eq(ErrorKind::protocolRejected));
+        EXPECT_EQ(rangeStatus.error().kind, ErrorKind::protocolRejected);
 
         const std::vector<ControlChange> unknownControl{
             ControlChange{"amp.missing", IntegerValue{1}},
         };
         const auto unknownStatus = session->applyChanges(unknownControl, cancellation, nullptr);
         ASSERT_FALSE(unknownStatus.isSuccess());
-        EXPECT_THAT(unknownStatus.error().kind, Eq(ErrorKind::unsupportedOperation));
+        EXPECT_EQ(unknownStatus.error().kind, ErrorKind::unsupportedOperation);
 
         const std::vector<ControlChange> v2OnV1{
             ControlChange{"amp.model", ChoiceValue{"studio_preamp"}},
         };
         const auto v2Status = session->applyChanges(v2OnV1, cancellation, nullptr);
         ASSERT_FALSE(v2Status.isSuccess());
-        EXPECT_THAT(v2Status.error().kind, Eq(ErrorKind::unsupportedOperation));
+        EXPECT_EQ(v2Status.error().kind, ErrorKind::unsupportedOperation);
 
         EXPECT_THAT(transport.sent, IsEmpty());
-        EXPECT_THAT(transport.readCalls, Eq(0));
+        EXPECT_EQ(transport.readCalls, 0u);
     }
 
 
@@ -778,9 +778,9 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto status = session->applyChanges(changes, cancellation, nullptr);
         ASSERT_FALSE(status.isSuccess());
-        EXPECT_THAT(status.error().kind, Eq(ErrorKind::transport));
-        EXPECT_THAT(transport.sent.size(), Eq(1));
-        EXPECT_THAT(transport.readCalls, Eq(0));
+        EXPECT_EQ(status.error().kind, ErrorKind::transport);
+        EXPECT_EQ(transport.sent.size(), 1u);
+        EXPECT_EQ(transport.readCalls, 0u);
     }
 
 
@@ -801,9 +801,9 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto status = session->applyChanges(changes, cancellation, nullptr);
         ASSERT_FALSE(status.isSuccess());
-        EXPECT_THAT(status.error().kind, Eq(ErrorKind::transport));
-        EXPECT_THAT(transport.sent.size(), Eq(2));
-        EXPECT_THAT(transport.readCalls, Eq(1));
+        EXPECT_EQ(status.error().kind, ErrorKind::transport);
+        EXPECT_EQ(transport.sent.size(), 2u);
+        EXPECT_EQ(transport.readCalls, 1u);
     }
 
 
@@ -824,9 +824,9 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto status = session->applyChanges(changes, cancellation, nullptr);
         ASSERT_FALSE(status.isSuccess());
-        EXPECT_THAT(status.error().kind, Eq(ErrorKind::disconnected));
-        EXPECT_THAT(transport.sent.size(), Eq(2));
-        EXPECT_THAT(transport.readCalls, Eq(1));
+        EXPECT_EQ(status.error().kind, ErrorKind::disconnected);
+        EXPECT_EQ(transport.sent.size(), 2u);
+        EXPECT_EQ(transport.readCalls, 1u);
     }
 
 

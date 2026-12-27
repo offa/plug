@@ -143,10 +143,10 @@ namespace plug::test
         const auto result = transport.discover(cancellation);
         ASSERT_TRUE(result.isSuccess());
         ASSERT_THAT(result.value(), SizeIs(1));
-        EXPECT_THAT(result.value()[0].id, Eq("usb:1ed8:0005:0"));
+        EXPECT_EQ(result.value()[0].id, "usb:1ed8:0005:0");
         EXPECT_THAT(result.value()[0].displayName, HasSubstr("1ed8"));
-        EXPECT_THAT(result.value()[0].vendorId, Eq(0x1ed8));
-        EXPECT_THAT(result.value()[0].productId, Eq(0x0005));
+        EXPECT_EQ(result.value()[0].vendorId, 0x1ed8);
+        EXPECT_EQ(result.value()[0].productId, 0x0005);
     }
 
 
@@ -160,7 +160,7 @@ namespace plug::test
 
         const auto result = transport.discover(cancellation);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::transport));
+        EXPECT_EQ(result.error().kind, ErrorKind::transport);
         EXPECT_THAT(result.error().message, HasSubstr("other failure"));
     }
 
@@ -173,7 +173,7 @@ namespace plug::test
 
         const auto result = transport.discover(cancellation);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::cancelled));
+        EXPECT_EQ(result.error().kind, ErrorKind::cancelled);
     }
 
 
@@ -196,11 +196,11 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto readResult = connection->read(2, cancellation);
         ASSERT_TRUE(readResult.isSuccess());
-        EXPECT_THAT(readResult.value(), Eq(readData));
+        EXPECT_EQ(readResult.value(), readData);
 
         const auto writeResult = connection->write(writeData, cancellation);
         ASSERT_TRUE(writeResult.isSuccess());
-        EXPECT_THAT(writeResult.value(), Eq(2));
+        EXPECT_EQ(writeResult.value(), 2u);
 
         expectClose(configuredInterface);
         EXPECT_TRUE(connection->close().isSuccess());
@@ -218,7 +218,7 @@ namespace plug::test
 
         const auto result = transport.open(deviceInfo(), configuredInterface, cancellation);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::transport));
+        EXPECT_EQ(result.error().kind, ErrorKind::transport);
         EXPECT_THAT(result.error().message, HasSubstr("access denied"));
     }
 
@@ -232,7 +232,7 @@ namespace plug::test
 
         const auto result = transport.open(missing, configuredInterface, cancellation);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::disconnected));
+        EXPECT_EQ(result.error().kind, ErrorKind::disconnected);
     }
 
 
@@ -249,7 +249,7 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto result = connection->read(64, cancellation);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::timeout));
+        EXPECT_EQ(result.error().kind, ErrorKind::timeout);
         EXPECT_THAT(result.error().message, HasSubstr("timed out"));
 
         expectClose(configuredInterface);
@@ -270,7 +270,7 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto result = connection->read(64, cancellation);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::disconnected));
+        EXPECT_EQ(result.error().kind, ErrorKind::disconnected);
         EXPECT_THAT(result.error().message, HasSubstr("device removed"));
 
         expectClose(configuredInterface);
@@ -292,7 +292,7 @@ namespace plug::test
         const CancellationToken cancellation;
         const auto result = connection->write(data, cancellation);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::transport));
+        EXPECT_EQ(result.error().kind, ErrorKind::transport);
 
         expectClose(configuredInterface);
         EXPECT_TRUE(connection->close().isSuccess());
@@ -328,7 +328,7 @@ namespace plug::test
         cancellation.requestCancellation();
         const auto result = connection->read(64, cancellation);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::cancelled));
+        EXPECT_EQ(result.error().kind, ErrorKind::cancelled);
 
         expectClose(configuredInterface);
         EXPECT_TRUE(connection->close().isSuccess());

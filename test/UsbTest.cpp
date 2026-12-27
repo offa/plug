@@ -20,6 +20,7 @@
 
 #include "com/UsbContext.h"
 #include "com/UsbException.h"
+#include "matcher/Matcher.h"
 #include "mocks/LibUsbMocks.h"
 #include <array>
 #include <libusb-1.0/libusb.h>
@@ -27,14 +28,9 @@
 
 namespace plug::test
 {
-    using namespace testing;
     using namespace plug::com::usb;
-
-
-    MATCHER_P(BufferIs, expected, "")
-    {
-        return std::equal(std::cbegin(expected), std::cend(expected), std::cbegin(arg));
-    }
+    using namespace plug::test::matcher;
+    using namespace testing;
 
 
     class UsbTest : public testing::Test
@@ -87,10 +83,10 @@ namespace plug::test
         EXPECT_CALL(*usbmock, strerror(_)).WillOnce(Return("message___LIBUSB_ERROR_NO_DEVICE"));
 
         const UsbException ex{LIBUSB_ERROR_NO_DEVICE};
-        EXPECT_THAT(ex.code(), Eq(LIBUSB_ERROR_NO_DEVICE));
-        EXPECT_THAT(ex.name(), StrEq("name___LIBUSB_ERROR_NO_DEVICE"));
-        EXPECT_THAT(ex.message(), StrEq("message___LIBUSB_ERROR_NO_DEVICE"));
-        EXPECT_THAT(ex.what(), StrEq("message___LIBUSB_ERROR_NO_DEVICE"));
+        EXPECT_EQ(ex.code(), LIBUSB_ERROR_NO_DEVICE);
+        EXPECT_EQ(ex.name(), "name___LIBUSB_ERROR_NO_DEVICE");
+        EXPECT_EQ(ex.message(), "message___LIBUSB_ERROR_NO_DEVICE");
+        EXPECT_STREQ(ex.what(), "message___LIBUSB_ERROR_NO_DEVICE");
     }
 
     TEST_F(UsbTest, listDevicesEmptyIfNoDevices)
@@ -134,10 +130,10 @@ namespace plug::test
 
         const auto devices = listDevices();
         EXPECT_THAT(devices, SizeIs(2));
-        EXPECT_THAT(devices[0].vendorId(), Eq(0xabcd));
-        EXPECT_THAT(devices[0].productId(), Eq(0x1221));
-        EXPECT_THAT(devices[1].vendorId(), Eq(0xeeff));
-        EXPECT_THAT(devices[1].productId(), Eq(0x0202));
+        EXPECT_EQ(devices[0].vendorId(), 0xabcd);
+        EXPECT_EQ(devices[0].productId(), 0x1221);
+        EXPECT_EQ(devices[1].vendorId(), 0xeeff);
+        EXPECT_EQ(devices[1].productId(), 0x0202);
     }
 
     TEST_F(UsbTest, listDevicesUnrefsList)
@@ -180,7 +176,7 @@ namespace plug::test
 
         const auto devices = listDevices();
         EXPECT_THAT(devices, SizeIs(1));
-        EXPECT_THAT(devices[0].vendorId(), Eq(0x1234));
+        EXPECT_EQ(devices[0].vendorId(), 0x1234);
     }
 
     TEST_F(UsbTest, deviceRefsDevice)
@@ -359,7 +355,7 @@ namespace plug::test
 
         Device device{&dev};
         device.open();
-        EXPECT_THAT(device.name(), StrEq("usb-device-0"));
+        EXPECT_EQ(device.name(), "usb-device-0");
     }
 
     TEST_F(UsbTest, deviceNameReturnsEmptyStringOfZeroLengthName)
@@ -425,7 +421,7 @@ namespace plug::test
 
         Device device{&dev};
         device.open();
-        EXPECT_THAT(device.write(0xab, buffer.data(), buffer.size()), Eq(buffer.size()));
+        EXPECT_EQ(device.write(0xab, buffer.data(), buffer.size()), buffer.size());
     }
 
     TEST_F(UsbTest, writeTransmitsDataPartial)
@@ -447,7 +443,7 @@ namespace plug::test
 
         Device device{&dev};
         device.open();
-        EXPECT_THAT(device.write(0xab, buffer.data(), buffer.size()), Eq(3));
+        EXPECT_EQ(device.write(0xab, buffer.data(), buffer.size()), 3u);
     }
 
     TEST_F(UsbTest, writeThrowsOnTransmitFailure)

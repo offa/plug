@@ -28,7 +28,7 @@ namespace plug::test::matcher
     MATCHER_P(EffectIs, value, "")
     {
         std::uint8_t valueSlot = value.slot.id();
-        std::uint8_t argSlot = value.slot.id();
+        std::uint8_t argSlot = arg.slot.id();
         return std::tie(valueSlot, value.effect_num, value.knob1, value.knob2, value.knob3,
                         value.knob4, value.knob5, value.knob6) ==
                std::tie(argSlot, arg.effect_num, arg.knob1, arg.knob2, arg.knob3,

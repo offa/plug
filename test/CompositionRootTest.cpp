@@ -34,8 +34,8 @@ namespace plug::test
     {
         ApplicationRuntime runtime;
         const auto snapshot = runtime.session().snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::disconnected));
-        EXPECT_THAT(snapshot.session, Eq(0u));
+        EXPECT_EQ(snapshot.state, ConnectionState::disconnected);
+        EXPECT_EQ(snapshot.session, 0u);
         EXPECT_FALSE(snapshot.device.has_value());
         EXPECT_FALSE(snapshot.profile.has_value());
         EXPECT_FALSE(snapshot.deviceState.has_value());
@@ -51,6 +51,6 @@ namespace plug::test
             {},
             {}}};
         EXPECT_TRUE(snapshots.empty());
-        EXPECT_THAT(runtime.session().snapshot().state, Eq(ConnectionState::disconnected));
+        EXPECT_EQ(runtime.session().snapshot().state, ConnectionState::disconnected);
     }
 }

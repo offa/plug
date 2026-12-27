@@ -192,23 +192,23 @@ namespace plug::test
         const auto discovered = transport.discover(cancellation);
         ASSERT_TRUE(discovered.isSuccess());
         ASSERT_THAT(discovered.value(), SizeIs(1));
-        EXPECT_THAT(discovered.value()[0].vendorId, Eq(0x1ed8));
-        EXPECT_THAT(discovered.value()[0].productId, Eq(0x0004));
+        EXPECT_EQ(discovered.value()[0].vendorId, 0x1ed8);
+        EXPECT_EQ(discovered.value()[0].productId, 0x0004);
 
         const DeviceInfo wrongDevice{"wrong", "Wrong", 0x1234, 0x0004};
         const auto wrong = transport.open(wrongDevice, InterfaceConfig{}, cancellation);
         ASSERT_FALSE(wrong.isSuccess());
-        EXPECT_THAT(wrong.error().kind, Eq(ErrorKind::disconnected));
+        EXPECT_EQ(wrong.error().kind, ErrorKind::disconnected);
 
         const auto configuration = transport.profile().interfaceConfig.value_or(InterfaceConfig{});
         const auto opened = transport.open(transport.device(), configuration, cancellation);
         ASSERT_TRUE(opened.isSuccess());
         ASSERT_THAT(transport.connections(), SizeIs(1));
-        EXPECT_THAT(transport.connections()[0]->configuration.endpointIn, Eq(configuration.endpointIn));
+        EXPECT_EQ(transport.connections()[0]->configuration.endpointIn, configuration.endpointIn);
         EXPECT_TRUE(opened.value()->isOpen());
         EXPECT_TRUE(opened.value()->close().isSuccess());
         EXPECT_FALSE(opened.value()->isOpen());
-        EXPECT_THAT(transport.connections()[0]->closeCalls, Eq(1));
+        EXPECT_EQ(transport.connections()[0]->closeCalls, 1);
 
         CancellationToken cancelled;
         cancelled.requestCancellation();
@@ -230,20 +230,20 @@ namespace plug::test
         ASSERT_TRUE(readResult.isSuccess()) << readResult.error().message;
         const auto& state = readResult.value();
         EXPECT_THAT(state.diagnostics, IsEmpty());
-        EXPECT_THAT(stateText(state, "preset.name"), StrEq("Stage Preset"));
-        EXPECT_THAT(stateChoice(state, "amp.model"), StrEq("british_60s"));
-        EXPECT_THAT(stateChoice(state, "amp.cabinet"), StrEq("cabbssmn"));
-        EXPECT_THAT(stateInteger(state, "amp.gain"), Eq(17));
-        EXPECT_THAT(stateInteger(state, "amp.usbGain"), Eq(19));
-        EXPECT_THAT(stateChoice(state, "effect.0.model"), StrEq("overdrive"));
-        EXPECT_THAT(stateInteger(state, "effect.0.knob1"), Eq(1));
-        EXPECT_THAT(stateChoice(state, "effect.1.slot"), StrEq("5"));
-        EXPECT_THAT(stateChoice(state, "effect.1.model"), StrEq("tape_delay"));
-        EXPECT_THAT(stateInteger(state, "effect.1.knob6"), Eq(12));
-        EXPECT_THAT(stateChoice(state, "effect.3.model"), StrEq("stereo_tape_delay"));
-        EXPECT_THAT(stateInteger(state, "effect.3.knob6"), Eq(18));
-        EXPECT_THAT(rig.record->writeCalls, Eq(3));
-        EXPECT_THAT(rig.record->readCalls, Eq(2 + 48 + 7 + 1));
+        EXPECT_EQ(stateText(state, "preset.name"), "Stage Preset");
+        EXPECT_EQ(stateChoice(state, "amp.model"), "british_60s");
+        EXPECT_EQ(stateChoice(state, "amp.cabinet"), "cabbssmn");
+        EXPECT_EQ(stateInteger(state, "amp.gain"), 17);
+        EXPECT_EQ(stateInteger(state, "amp.usbGain"), 19);
+        EXPECT_EQ(stateChoice(state, "effect.0.model"), "overdrive");
+        EXPECT_EQ(stateInteger(state, "effect.0.knob1"), 1);
+        EXPECT_EQ(stateChoice(state, "effect.1.slot"), "5");
+        EXPECT_EQ(stateChoice(state, "effect.1.model"), "tape_delay");
+        EXPECT_EQ(stateInteger(state, "effect.1.knob6"), 12);
+        EXPECT_EQ(stateChoice(state, "effect.3.model"), "stereo_tape_delay");
+        EXPECT_EQ(stateInteger(state, "effect.3.knob6"), 18);
+        EXPECT_EQ(rig.record->writeCalls, 3);
+        EXPECT_EQ(rig.record->readCalls, 2 + 48 + 7 + 1);
 
         const std::vector<ControlChange> changes{
             ControlChange{"amp.gain", IntegerValue{7}},
@@ -251,8 +251,8 @@ namespace plug::test
         };
         const auto applyStatus = rig.session->applyChanges(changes, rig.token, nullptr);
         ASSERT_TRUE(applyStatus.isSuccess()) << applyStatus.error().message;
-        EXPECT_THAT(rig.record->writeCalls, Eq(3 + 8));
-        EXPECT_THAT(rig.record->readCalls, Eq(2 + 48 + 7 + 1 + 8));
+        EXPECT_EQ(rig.record->writeCalls, 3 + 8);
+        EXPECT_EQ(rig.record->readCalls, 2 + 48 + 7 + 1 + 8);
 
         auto expectedAmp = initialAmp;
         expectedAmp.gain = 7;
@@ -261,22 +261,22 @@ namespace plug::test
         const auto applyBytes = toBuffer(serializeApplyCommand().getBytes());
         const auto& written = rig.record->writtenPackets;
         ASSERT_THAT(written, SizeIs(11));
-        EXPECT_THAT(written[3], Eq(toBuffer(serializeAmpSettings(expectedAmp).getBytes())));
-        EXPECT_THAT(written[4], Eq(applyBytes));
-        EXPECT_THAT(written[5], Eq(toBuffer(serializeAmpSettingsUsbGain(expectedAmp).getBytes())));
-        EXPECT_THAT(written[6], Eq(applyBytes));
-        EXPECT_THAT(written[7], Eq(toBuffer(serializeClearEffectSettings(expectedEffect).getBytes())));
-        EXPECT_THAT(written[8], Eq(applyBytes));
-        EXPECT_THAT(written[9], Eq(toBuffer(serializeEffectSettings(expectedEffect).getBytes())));
-        EXPECT_THAT(written[10], Eq(applyBytes));
+        EXPECT_EQ(written[3], toBuffer(serializeAmpSettings(expectedAmp).getBytes()));
+        EXPECT_EQ(written[4], applyBytes);
+        EXPECT_EQ(written[5], toBuffer(serializeAmpSettingsUsbGain(expectedAmp).getBytes()));
+        EXPECT_EQ(written[6], applyBytes);
+        EXPECT_EQ(written[7], toBuffer(serializeClearEffectSettings(expectedEffect).getBytes()));
+        EXPECT_EQ(written[8], applyBytes);
+        EXPECT_EQ(written[9], toBuffer(serializeEffectSettings(expectedEffect).getBytes()));
+        EXPECT_EQ(written[10], applyBytes);
 
-        EXPECT_THAT(rig.transport.state().amp.gain, Eq(7));
-        EXPECT_THAT(rig.transport.state().effects[0].knob1, Eq(9));
+        EXPECT_EQ(rig.transport.state().amp.gain, 7);
+        EXPECT_EQ(rig.transport.state().effects[0].knob1, 9);
 
         const auto reloaded = rig.session->readState(rig.token, nullptr);
         ASSERT_TRUE(reloaded.isSuccess()) << reloaded.error().message;
-        EXPECT_THAT(stateInteger(reloaded.value(), "amp.gain"), Eq(7));
-        EXPECT_THAT(stateInteger(reloaded.value(), "effect.0.knob1"), Eq(9));
+        EXPECT_EQ(stateInteger(reloaded.value(), "amp.gain"), 7);
+        EXPECT_EQ(stateInteger(reloaded.value(), "effect.0.knob1"), 9);
     }
 
 
@@ -288,10 +288,10 @@ namespace plug::test
 
         const auto result = rig.session->readState(rig.token, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::timeout));
+        EXPECT_EQ(result.error().kind, ErrorKind::timeout);
         EXPECT_THAT(result.error().message, HasSubstr("timed out"));
-        EXPECT_THAT(rig.record->writeCalls, Eq(3));
-        EXPECT_THAT(rig.record->readCalls, Eq(4));
+        EXPECT_EQ(rig.record->writeCalls, 3);
+        EXPECT_EQ(rig.record->readCalls, 4);
     }
 
 
@@ -303,9 +303,9 @@ namespace plug::test
 
         const auto result = rig.session->readState(rig.token, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::malformedResponse));
-        EXPECT_THAT(rig.record->writeCalls, Eq(3));
-        EXPECT_THAT(rig.record->readCalls, Eq(3));
+        EXPECT_EQ(result.error().kind, ErrorKind::malformedResponse);
+        EXPECT_EQ(rig.record->writeCalls, 3);
+        EXPECT_EQ(rig.record->readCalls, 3);
     }
 
 
@@ -317,10 +317,10 @@ namespace plug::test
 
         const auto result = rig.session->readState(rig.token, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::malformedResponse));
+        EXPECT_EQ(result.error().kind, ErrorKind::malformedResponse);
         EXPECT_THAT(result.error().message, HasSubstr("Incomplete load response"));
-        EXPECT_THAT(rig.record->writeCalls, Eq(3));
-        EXPECT_THAT(rig.record->readCalls, Eq(3));
+        EXPECT_EQ(rig.record->writeCalls, 3);
+        EXPECT_EQ(rig.record->readCalls, 3);
     }
 
 
@@ -334,9 +334,9 @@ namespace plug::test
 
         const auto result = rig.session->readState(rig.token, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::malformedResponse));
-        EXPECT_THAT(rig.record->writeCalls, Eq(3));
-        EXPECT_THAT(rig.record->readCalls, Eq(2 + (presetLimit * 2) + 7 + 1));
+        EXPECT_EQ(result.error().kind, ErrorKind::malformedResponse);
+        EXPECT_EQ(rig.record->writeCalls, 3);
+        EXPECT_EQ(rig.record->readCalls, 2 + (presetLimit * 2) + 7 + 1);
     }
 
 
@@ -351,10 +351,10 @@ namespace plug::test
         };
         const auto result = rig.session->applyChanges(changes, rig.token, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::disconnected));
+        EXPECT_EQ(result.error().kind, ErrorKind::disconnected);
         EXPECT_THAT(result.error().message, HasSubstr("device removed"));
-        EXPECT_THAT(rig.record->writeCalls, Eq(2));
-        EXPECT_THAT(rig.record->readCalls, Eq(1));
+        EXPECT_EQ(rig.record->writeCalls, 2);
+        EXPECT_EQ(rig.record->readCalls, 1);
         EXPECT_FALSE(rig.record->open);
     }
 
@@ -370,9 +370,9 @@ namespace plug::test
         };
         const auto result = rig.session->applyChanges(changes, rig.token, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::transport));
-        EXPECT_THAT(rig.record->writeCalls, Eq(1));
-        EXPECT_THAT(rig.record->readCalls, Eq(0));
+        EXPECT_EQ(result.error().kind, ErrorKind::transport);
+        EXPECT_EQ(rig.record->writeCalls, 1);
+        EXPECT_EQ(rig.record->readCalls, 0);
     }
 
 
@@ -389,9 +389,9 @@ namespace plug::test
 
         const auto result = rig.session->readState(rig.token, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::cancelled));
-        EXPECT_THAT(rig.record->writeCalls, Eq(3));
-        EXPECT_THAT(rig.record->readCalls, Eq(4));
+        EXPECT_EQ(result.error().kind, ErrorKind::cancelled);
+        EXPECT_EQ(rig.record->writeCalls, 3);
+        EXPECT_EQ(rig.record->readCalls, 4);
     }
 
 
@@ -404,9 +404,9 @@ namespace plug::test
 
         const auto result = rig.session->readState(cancelled, nullptr);
         ASSERT_FALSE(result.isSuccess());
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::cancelled));
-        EXPECT_THAT(rig.record->writeCalls, Eq(0));
-        EXPECT_THAT(rig.record->readCalls, Eq(0));
+        EXPECT_EQ(result.error().kind, ErrorKind::cancelled);
+        EXPECT_EQ(rig.record->writeCalls, 0);
+        EXPECT_EQ(rig.record->readCalls, 0);
     }
 
 
@@ -421,49 +421,49 @@ namespace plug::test
 
         service.connect(transport.device());
         executor.runAll();
-        ASSERT_THAT(service.snapshot().state, Eq(ConnectionState::ready));
-        EXPECT_THAT(stateInteger(*service.snapshot().deviceState, "amp.gain"), Eq(0));
+        ASSERT_EQ(service.snapshot().state, ConnectionState::ready);
+        EXPECT_EQ(stateInteger(*service.snapshot().deviceState, "amp.gain"), 0);
         ASSERT_THAT(events.operations, SizeIs(1));
         EXPECT_THAT(events.operations[0].status.isSuccess(), IsTrue());
-        EXPECT_THAT(events.operations[0].kind, Eq(OperationKind::connect));
+        EXPECT_EQ(events.operations[0].kind, OperationKind::connect);
 
         service.submitControlChange(ControlChange{"amp.gain", IntegerValue{1}});
         service.submitControlChange(ControlChange{"amp.gain", IntegerValue{9}});
         service.submitControlChange(ControlChange{"amp.volume", IntegerValue{5}});
-        EXPECT_THAT(executor.pending(), Eq(1));
+        EXPECT_EQ(executor.pending(), 1u);
         executor.runAll();
 
         auto snapshot = service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
         EXPECT_TRUE(snapshot.unappliedChanges.empty());
-        EXPECT_THAT(stateInteger(*snapshot.deviceState, "amp.gain"), Eq(9));
-        EXPECT_THAT(stateInteger(*snapshot.deviceState, "amp.volume"), Eq(5));
-        EXPECT_THAT(transport.state().amp.gain, Eq(9));
-        EXPECT_THAT(transport.state().amp.volume, Eq(5));
+        EXPECT_EQ(stateInteger(*snapshot.deviceState, "amp.gain"), 9);
+        EXPECT_EQ(stateInteger(*snapshot.deviceState, "amp.volume"), 5);
+        EXPECT_EQ(transport.state().amp.gain, 9);
+        EXPECT_EQ(transport.state().amp.volume, 5);
         EXPECT_THAT(transport.connections(), SizeIs(1));
-        EXPECT_THAT(transport.connections()[0]->writeCalls, Eq(3 + 4));
-        EXPECT_THAT(transport.connections()[0]->readCalls, Eq(2 + 48 + 7 + 1 + 4));
+        EXPECT_EQ(transport.connections()[0]->writeCalls, 3 + 4);
+        EXPECT_EQ(transport.connections()[0]->readCalls, 2 + 48 + 7 + 1 + 4);
 
         service.reload();
         executor.runAll();
         snapshot = service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
-        EXPECT_THAT(stateInteger(*snapshot.deviceState, "amp.gain"), Eq(9));
-        EXPECT_THAT(stateInteger(*snapshot.deviceState, "amp.volume"), Eq(5));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
+        EXPECT_EQ(stateInteger(*snapshot.deviceState, "amp.gain"), 9);
+        EXPECT_EQ(stateInteger(*snapshot.deviceState, "amp.volume"), 5);
 
         service.disconnect();
         executor.runAll();
-        EXPECT_THAT(service.snapshot().state, Eq(ConnectionState::disconnected));
-        EXPECT_THAT(transport.connections()[0]->closeCalls, Eq(1));
+        EXPECT_EQ(service.snapshot().state, ConnectionState::disconnected);
+        EXPECT_EQ(transport.connections()[0]->closeCalls, 1);
 
         service.connect(transport.device());
         executor.runAll();
         snapshot = service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
-        EXPECT_THAT(stateInteger(*snapshot.deviceState, "amp.gain"), Eq(9));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
+        EXPECT_EQ(stateInteger(*snapshot.deviceState, "amp.gain"), 9);
         EXPECT_THAT(transport.connections(), SizeIs(2));
-        EXPECT_THAT(transport.connections()[0]->closeCalls, Eq(1));
-        EXPECT_THAT(transport.connections()[1]->closeCalls, Eq(0));
+        EXPECT_EQ(transport.connections()[0]->closeCalls, 1);
+        EXPECT_EQ(transport.connections()[1]->closeCalls, 0);
 
         bool sawLoading = false;
         bool sawApplying = false;
@@ -493,13 +493,13 @@ namespace plug::test
         executor.runAll();
 
         const auto snapshot = service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::error));
+        EXPECT_EQ(snapshot.state, ConnectionState::error);
         ASSERT_TRUE(snapshot.lastError.has_value());
-        EXPECT_THAT(snapshot.lastError->kind, Eq(ErrorKind::timeout));
+        EXPECT_EQ(snapshot.lastError->kind, ErrorKind::timeout);
         ASSERT_THAT(transport.connections(), SizeIs(1));
-        EXPECT_THAT(transport.connections()[0]->closeCalls, Eq(1));
+        EXPECT_EQ(transport.connections()[0]->closeCalls, 1);
         ASSERT_FALSE(events.operations.empty());
-        EXPECT_THAT(events.operations.back().kind, Eq(OperationKind::connect));
+        EXPECT_EQ(events.operations.back().kind, OperationKind::connect);
         EXPECT_FALSE(events.operations.back().status.isSuccess());
     }
 
@@ -524,10 +524,10 @@ namespace plug::test
         executor.runAll();
 
         EXPECT_TRUE(hookFired);
-        EXPECT_THAT(service.snapshot().state, Eq(ConnectionState::disconnected));
+        EXPECT_EQ(service.snapshot().state, ConnectionState::disconnected);
         EXPECT_FALSE(service.snapshot().lastError.has_value());
         ASSERT_THAT(transport.connections(), SizeIs(1));
-        EXPECT_THAT(transport.connections()[0]->closeCalls, Eq(1));
+        EXPECT_EQ(transport.connections()[0]->closeCalls, 1);
         for (const auto& snapshot : events.snapshots)
         {
             EXPECT_NE(snapshot.state, ConnectionState::ready);

@@ -28,6 +28,7 @@
 #include "core/Progress.h"
 #include "core/Protocol.h"
 #include "core/Transport.h"
+#include "harness/FakeApplication.h"
 #include "ui/amplifier.h"
 #include "ui/effect.h"
 #include "ui/mainwindow.h"
@@ -65,173 +66,6 @@ namespace plug::test
 
     namespace
     {
-        struct FakeConnectionState
-        {
-            bool open{true};
-            int closeCalls{0};
-        };
-
-
-        class FakeConnection final : public TransportConnection
-        {
-        public:
-            explicit FakeConnection(std::shared_ptr<FakeConnectionState> state)
-                : state_(std::move(state))
-            {
-            }
-
-
-            Result<std::size_t> write(std::span<const Byte>, const CancellationToken&) override
-            {
-                return Result<std::size_t>::failure(Error{ErrorKind::internal, "unused"});
-            }
-
-
-            Result<ByteBuffer> read(std::size_t, const CancellationToken&) override
-            {
-                return Result<ByteBuffer>::failure(Error{ErrorKind::internal, "unused"});
-            }
-
-
-            Status close() override
-            {
-                ++state_->closeCalls;
-                state_->open = false;
-                return Status::success();
-            }
-
-
-            bool isOpen() const noexcept override
-            {
-                return state_->open;
-            }
-
-
-        private:
-            std::shared_ptr<FakeConnectionState> state_;
-        };
-
-
-        class FakeTransport final : public Transport
-        {
-        public:
-            Result<std::vector<DeviceInfo>> discover(const CancellationToken&) override
-            {
-                ++discoverCalls;
-                if (onDiscover)
-                {
-                    return onDiscover();
-                }
-                return Result<std::vector<DeviceInfo>>::success(std::vector<DeviceInfo>{});
-            }
-
-
-            Result<std::unique_ptr<TransportConnection>> open(const DeviceInfo&, const InterfaceConfig&, const CancellationToken&) override
-            {
-                ++openCalls;
-                auto state = std::make_shared<FakeConnectionState>();
-                connectionStates.push_back(state);
-                std::unique_ptr<TransportConnection> connection = std::make_unique<FakeConnection>(state);
-                return Result<std::unique_ptr<TransportConnection>>::success(std::move(connection));
-            }
-
-
-            std::function<Result<std::vector<DeviceInfo>>()> onDiscover;
-            int discoverCalls{0};
-            int openCalls{0};
-            std::vector<std::shared_ptr<FakeConnectionState>> connectionStates;
-        };
-
-
-        struct ProtocolScript
-        {
-            std::function<Result<DeviceState>(const CancellationToken&, const ProgressCallback&)> onRead;
-            std::function<Status(std::span<const ControlChange>, const CancellationToken&, const ProgressCallback&)> onApply;
-            DeviceState initialState;
-            int readCalls{0};
-            int applyCalls{0};
-            int closeCalls{0};
-            std::vector<std::vector<ControlChange>> appliedBatches;
-        };
-
-
-        class FakeProtocolSession final : public ProtocolSession
-        {
-        public:
-            explicit FakeProtocolSession(std::shared_ptr<ProtocolScript> script)
-                : script_(std::move(script))
-            {
-            }
-
-
-            Result<DeviceState> readState(const CancellationToken& cancellation, const ProgressCallback& progress) override
-            {
-                ++script_->readCalls;
-                if (script_->onRead)
-                {
-                    return script_->onRead(cancellation, progress);
-                }
-                return Result<DeviceState>::success(script_->initialState);
-            }
-
-
-            Status applyChanges(std::span<const ControlChange> changes, const CancellationToken& cancellation, const ProgressCallback& progress) override
-            {
-                ++script_->applyCalls;
-                script_->appliedBatches.emplace_back(changes.begin(), changes.end());
-                if (script_->onApply)
-                {
-                    return script_->onApply(changes, cancellation, progress);
-                }
-                return Status::success();
-            }
-
-
-            Status close() override
-            {
-                ++script_->closeCalls;
-                return Status::success();
-            }
-
-
-        private:
-            std::shared_ptr<ProtocolScript> script_;
-        };
-
-
-        class FakeProtocolFamily final : public ProtocolFamily
-        {
-        public:
-            FakeProtocolFamily(DeviceProfile profileValue, std::shared_ptr<ProtocolScript> scriptValue)
-                : profile(std::move(profileValue)), script(std::move(scriptValue))
-            {
-            }
-
-
-            std::optional<DeviceProfile> matchProfile(const DeviceInfo& deviceInfo) const override
-            {
-                if (core::matches(profile, deviceInfo.vendorId, deviceInfo.productId))
-                {
-                    return profile;
-                }
-                return std::nullopt;
-            }
-
-
-            Result<std::unique_ptr<ProtocolSession>> openSession(const DeviceInfo&, const DeviceProfile&, TransportConnection&, const CancellationToken&, const ProgressCallback&) override
-            {
-                ++openCalls;
-                std::unique_ptr<ProtocolSession> session = std::make_unique<FakeProtocolSession>(script);
-                return Result<std::unique_ptr<ProtocolSession>>::success(std::move(session));
-            }
-
-
-            DeviceProfile profile;
-            std::shared_ptr<ProtocolScript> script;
-            int openCalls{0};
-        };
-
-
         DeviceProfile makeProfile()
         {
             DeviceProfile profile;
@@ -530,14 +364,14 @@ namespace plug::test
                 QCoreApplication::processEvents();
                 executor.runAll();
                 QCoreApplication::processEvents();
-                ASSERT_THAT(session->snapshot().state, Eq(ConnectionState::ready));
+                ASSERT_EQ(session->snapshot().state, ConnectionState::ready);
             }
 
 
             ManualExecutor executor;
             FakeTransport transport;
             DeviceProfile profile = makeProfile();
-            std::shared_ptr<ProtocolScript> script = std::make_shared<ProtocolScript>();
+            std::shared_ptr<FakeProtocolScript> script = std::make_shared<FakeProtocolScript>();
             FakeProtocolFamily family;
             std::unique_ptr<ApplicationSession> session;
             std::unique_ptr<MainWindow> window;
@@ -565,12 +399,12 @@ namespace plug::test
 
         EXPECT_TRUE(rig.connectAction()->isEnabled());
         EXPECT_FALSE(rig.disconnectAction()->isEnabled());
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Disconnected"));
-        EXPECT_THAT(rig.window->windowTitle().toStdString(), StrEq("PLUG"));
-        EXPECT_THAT(rig.window->accessibleName().toStdString(), StrEq("Main window: NONE"));
-        EXPECT_THAT(rig.transport.discoverCalls, Eq(0));
-        EXPECT_THAT(rig.transport.openCalls, Eq(0));
-        EXPECT_THAT(rig.executor.pending(), Eq(0));
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Disconnected");
+        EXPECT_EQ(rig.window->windowTitle().toStdString(), "PLUG");
+        EXPECT_EQ(rig.window->accessibleName().toStdString(), "Main window: NONE");
+        EXPECT_EQ(rig.transport.discoverCalls, 0);
+        EXPECT_EQ(rig.transport.openCalls, 0);
+        EXPECT_EQ(rig.executor.pending(), 0u);
         EXPECT_FALSE(rig.ampSetEnabled());
 
         for (const auto* actionName : {"actionSave_to_amplifier",
@@ -638,29 +472,29 @@ namespace plug::test
         connectAction->trigger();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::connecting));
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::connecting);
         EXPECT_FALSE(rig.connectAction()->isEnabled());
         EXPECT_TRUE(rig.disconnectAction()->isEnabled());
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Connecting..."));
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Connecting...");
         EXPECT_FALSE(rig.ampSetEnabled());
 
         rig.executor.runAll();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(loadingMessage.toStdString(), StrEq("Loading device state..."));
+        EXPECT_EQ(loadingMessage.toStdString(), "Loading device state...");
         EXPECT_FALSE(connectEnabledDuringLoading);
         EXPECT_TRUE(disconnectEnabledDuringLoading);
         EXPECT_FALSE(editingEnabledDuringLoading);
 
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::ready));
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Connected"));
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::ready);
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Connected");
         EXPECT_FALSE(rig.connectAction()->isEnabled());
         EXPECT_TRUE(rig.disconnectAction()->isEnabled());
         EXPECT_TRUE(rig.ampSetEnabled());
-        EXPECT_THAT(rig.transport.discoverCalls, Eq(1));
-        EXPECT_THAT(rig.transport.openCalls, Eq(1));
-        EXPECT_THAT(rig.window->windowTitle().toStdString(), StrEq("PLUG - Mustang I/II (V1): Test Preset"));
-        EXPECT_THAT(rig.window->accessibleName().toStdString(), StrEq("Main window: Test Preset"));
+        EXPECT_EQ(rig.transport.discoverCalls, 1);
+        EXPECT_EQ(rig.transport.openCalls, 1);
+        EXPECT_EQ(rig.window->windowTitle().toStdString(), "PLUG - Mustang I/II (V1): Test Preset");
+        EXPECT_EQ(rig.window->accessibleName().toStdString(), "Main window: Test Preset");
 
         auto* profileScrollArea = rig.window->findChild<QWidget*>("profileScrollArea");
         auto* profileView = rig.window->findChild<QWidget*>("profileView");
@@ -670,7 +504,7 @@ namespace plug::test
         EXPECT_TRUE(profileView->isHidden());
         EXPECT_LT(rig.window->minimumSizeHint().height(), 500);
         EXPECT_GE(rig.window->width(), rig.window->minimumSizeHint().width());
-        EXPECT_THAT(rig.window->width(), Eq(initialWindowWidth));
+        EXPECT_EQ(rig.window->width(), initialWindowWidth);
         for (const auto* buttonName : {"EffectButton1", "EffectButton2", "EffectButton3", "EffectButton4"})
         {
             auto* button = rig.window->findChild<QPushButton*>(buttonName);
@@ -682,13 +516,13 @@ namespace plug::test
         ASSERT_THAT(amp, NotNull());
         amp_settings ampSettings{};
         amp->get_settings(&ampSettings);
-        EXPECT_THAT(ampSettings.amp_num, Eq(amps::FENDER_59_BASSMAN));
-        EXPECT_THAT(static_cast<int>(ampSettings.gain), Eq(42));
-        EXPECT_THAT(static_cast<int>(ampSettings.volume), Eq(17));
-        EXPECT_THAT(ampSettings.cabinet, Eq(cabinets::cab57DLX));
-        EXPECT_THAT(static_cast<int>(ampSettings.master_vol), Eq(133));
+        EXPECT_EQ(ampSettings.amp_num, amps::FENDER_59_BASSMAN);
+        EXPECT_EQ(static_cast<int>(ampSettings.gain), 42);
+        EXPECT_EQ(static_cast<int>(ampSettings.volume), 17);
+        EXPECT_EQ(ampSettings.cabinet, cabinets::cab57DLX);
+        EXPECT_EQ(static_cast<int>(ampSettings.master_vol), 133);
         EXPECT_TRUE(ampSettings.brightness);
-        EXPECT_THAT(static_cast<int>(ampSettings.usb_gain), Eq(9));
+        EXPECT_EQ(static_cast<int>(ampSettings.usb_gain), 9);
 
         std::map<int, fx_pedal_settings> effectsBySlot;
         for (auto* effect : rig.window->findChildren<Effect*>())
@@ -701,15 +535,15 @@ namespace plug::test
             EXPECT_TRUE(setButton->isEnabled());
         }
 
-        ASSERT_THAT(effectsBySlot.count(0), Eq(1u));
-        EXPECT_THAT(effectsBySlot.at(0).effect_num, Eq(effects::OVERDRIVE));
-        EXPECT_THAT(static_cast<int>(effectsBySlot.at(0).knob1), Eq(11));
-        EXPECT_THAT(static_cast<int>(effectsBySlot.at(0).knob6), Eq(16));
-        ASSERT_THAT(effectsBySlot.count(2), Eq(1u));
-        EXPECT_THAT(effectsBySlot.at(2).effect_num, Eq(effects::COMPRESSOR));
-        EXPECT_THAT(static_cast<int>(effectsBySlot.at(2).knob1), Eq(21));
-        ASSERT_THAT(effectsBySlot.count(1), Eq(1u));
-        EXPECT_THAT(effectsBySlot.at(1).effect_num, Eq(effects::EMPTY));
+        ASSERT_EQ(effectsBySlot.count(0), 1u);
+        EXPECT_EQ(effectsBySlot.at(0).effect_num, effects::OVERDRIVE);
+        EXPECT_EQ(static_cast<int>(effectsBySlot.at(0).knob1), 11);
+        EXPECT_EQ(static_cast<int>(effectsBySlot.at(0).knob6), 16);
+        ASSERT_EQ(effectsBySlot.count(2), 1u);
+        EXPECT_EQ(effectsBySlot.at(2).effect_num, effects::COMPRESSOR);
+        EXPECT_EQ(static_cast<int>(effectsBySlot.at(2).knob1), 21);
+        ASSERT_EQ(effectsBySlot.count(1), 1u);
+        EXPECT_EQ(effectsBySlot.at(1).effect_num, effects::EMPTY);
     }
 
 
@@ -731,11 +565,11 @@ namespace plug::test
         rig.executor.runAll();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::error));
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::error);
         EXPECT_TRUE(rig.connectAction()->isEnabled());
         EXPECT_TRUE(rig.disconnectAction()->isEnabled());
         EXPECT_FALSE(rig.ampSetEnabled());
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Transport error: discovery failed"));
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Transport error: discovery failed");
     }
 
 
@@ -745,7 +579,7 @@ namespace plug::test
         rig.connectReady();
 
         ASSERT_THAT(rig.transport.connectionStates, SizeIs(1));
-        EXPECT_THAT(rig.transport.connectionStates[0]->closeCalls, Eq(0));
+        EXPECT_EQ(rig.transport.connectionStates[0]->closeCalls, 0);
         ASSERT_THAT(rig.disconnectAction(), NotNull());
         ASSERT_THAT(rig.statusBar(), NotNull());
         ASSERT_THAT(rig.ampSetButton(), NotNull());
@@ -753,8 +587,8 @@ namespace plug::test
         rig.disconnectAction()->trigger();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::disconnecting));
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Disconnecting..."));
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::disconnecting);
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Disconnecting...");
         EXPECT_FALSE(rig.connectAction()->isEnabled());
         EXPECT_FALSE(rig.disconnectAction()->isEnabled());
         EXPECT_FALSE(rig.ampSetEnabled());
@@ -762,12 +596,12 @@ namespace plug::test
         rig.executor.runAll();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::disconnected));
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Disconnected"));
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::disconnected);
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Disconnected");
         EXPECT_TRUE(rig.connectAction()->isEnabled());
         EXPECT_FALSE(rig.disconnectAction()->isEnabled());
-        EXPECT_THAT(rig.window->windowTitle().toStdString(), StrEq("PLUG"));
-        EXPECT_THAT(rig.transport.connectionStates[0]->closeCalls, Eq(1));
+        EXPECT_EQ(rig.window->windowTitle().toStdString(), "PLUG");
+        EXPECT_EQ(rig.transport.connectionStates[0]->closeCalls, 1);
     }
 
 
@@ -791,13 +625,13 @@ namespace plug::test
         ASSERT_THAT(gainChange, NotNull());
         const auto* gainValue = std::get_if<IntegerValue>(&gainChange->value);
         ASSERT_THAT(gainValue, NotNull());
-        EXPECT_THAT(gainValue->value, Eq(77));
+        EXPECT_EQ(gainValue->value, 77);
 
         const auto* modelChange = findChange(pending, "amp.model");
         ASSERT_THAT(modelChange, NotNull());
         const auto* modelValue = std::get_if<ChoiceValue>(&modelChange->value);
         ASSERT_THAT(modelValue, NotNull());
-        EXPECT_THAT(modelValue->choice, StrEq("fender_57_deluxe"));
+        EXPECT_EQ(modelValue->choice, "fender_57_deluxe");
 
         const fx_pedal_settings effect{FxSlot{0}, effects::OVERDRIVE, 1, 2, 3, 4, 5, 6, true};
         rig.window->set_effect(effect);
@@ -807,25 +641,25 @@ namespace plug::test
         ASSERT_THAT(effectChange, NotNull());
         const auto* effectValue = std::get_if<ChoiceValue>(&effectChange->value);
         ASSERT_THAT(effectValue, NotNull());
-        EXPECT_THAT(effectValue->choice, StrEq("overdrive"));
+        EXPECT_EQ(effectValue->choice, "overdrive");
 
         rig.executor.runAll();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.script->applyCalls, Eq(1));
+        EXPECT_EQ(rig.script->applyCalls, 1);
         ASSERT_THAT(rig.script->appliedBatches, SizeIs(1));
         const auto& applied = rig.script->appliedBatches[0];
         const auto* appliedGain = findChange(applied, "amp.gain");
         ASSERT_THAT(appliedGain, NotNull());
         const auto* appliedGainValue = std::get_if<IntegerValue>(&appliedGain->value);
         ASSERT_THAT(appliedGainValue, NotNull());
-        EXPECT_THAT(appliedGainValue->value, Eq(77));
+        EXPECT_EQ(appliedGainValue->value, 77);
         const auto* appliedEffectModel = findChange(applied, "effect.0.model");
         ASSERT_THAT(appliedEffectModel, NotNull());
         const auto* appliedEffectValue = std::get_if<ChoiceValue>(&appliedEffectModel->value);
         ASSERT_THAT(appliedEffectValue, NotNull());
-        EXPECT_THAT(appliedEffectValue->choice, StrEq("overdrive"));
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::ready));
+        EXPECT_EQ(appliedEffectValue->choice, "overdrive");
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::ready);
         EXPECT_TRUE(rig.session->snapshot().unappliedChanges.empty());
     }
 
@@ -861,46 +695,46 @@ namespace plug::test
         gainSpinBox->setValue(30);
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.script->applyCalls, Eq(0));
-        EXPECT_THAT(rig.executor.pending(), Eq(1));
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Connected"));
+        EXPECT_EQ(rig.script->applyCalls, 0);
+        EXPECT_EQ(rig.executor.pending(), 1u);
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Connected");
         EXPECT_FALSE(indicator->isHidden());
-        EXPECT_THAT(indicator->text().toStdString(), StrEq("Pending changes: 2"));
+        EXPECT_EQ(indicator->text().toStdString(), "Pending changes: 2");
 
         const auto pending = rig.session->snapshot().unappliedChanges;
         ASSERT_THAT(pending, SizeIs(2));
-        EXPECT_THAT(pending[0].key, StrEq("amp.gain"));
-        EXPECT_THAT(pending[1].key, StrEq("amp.volume"));
+        EXPECT_EQ(pending[0].key, "amp.gain");
+        EXPECT_EQ(pending[1].key, "amp.volume");
         const auto* pendingGain = std::get_if<IntegerValue>(&pending[0].value);
         const auto* pendingVolume = std::get_if<IntegerValue>(&pending[1].value);
         ASSERT_THAT(pendingGain, NotNull());
         ASSERT_THAT(pendingVolume, NotNull());
-        EXPECT_THAT(pendingGain->value, Eq(30));
-        EXPECT_THAT(pendingVolume->value, Eq(20));
+        EXPECT_EQ(pendingGain->value, 30);
+        EXPECT_EQ(pendingVolume->value, 20);
 
         rig.executor.runAll();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.script->applyCalls, Eq(1));
+        EXPECT_EQ(rig.script->applyCalls, 1);
         ASSERT_THAT(rig.script->appliedBatches, SizeIs(1));
         const auto& applied = rig.script->appliedBatches[0];
         ASSERT_THAT(applied, SizeIs(2));
-        EXPECT_THAT(applied[0].key, StrEq("amp.gain"));
-        EXPECT_THAT(applied[1].key, StrEq("amp.volume"));
+        EXPECT_EQ(applied[0].key, "amp.gain");
+        EXPECT_EQ(applied[1].key, "amp.volume");
         const auto* appliedGain = std::get_if<IntegerValue>(&applied[0].value);
         const auto* appliedVolume = std::get_if<IntegerValue>(&applied[1].value);
         ASSERT_THAT(appliedGain, NotNull());
         ASSERT_THAT(appliedVolume, NotNull());
-        EXPECT_THAT(appliedGain->value, Eq(30));
-        EXPECT_THAT(appliedVolume->value, Eq(20));
+        EXPECT_EQ(appliedGain->value, 30);
+        EXPECT_EQ(appliedVolume->value, 20);
 
-        EXPECT_THAT(statusDuringApply.toStdString(), StrEq("Syncing gain"));
-        EXPECT_THAT(indicatorDuringApply.toStdString(), StrEq("Pending changes: 2"));
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Connected"));
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::ready));
+        EXPECT_EQ(statusDuringApply.toStdString(), "Syncing gain");
+        EXPECT_EQ(indicatorDuringApply.toStdString(), "Pending changes: 2");
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Connected");
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::ready);
         EXPECT_THAT(rig.session->snapshot().unappliedChanges, IsEmpty());
         EXPECT_FALSE(indicator->isHidden());
-        EXPECT_THAT(indicator->text().toStdString(), StrEq("Applied"));
+        EXPECT_EQ(indicator->text().toStdString(), "Applied");
     }
 
 
@@ -924,18 +758,18 @@ namespace plug::test
         rig.executor.runAll();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::error));
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::error);
         ASSERT_TRUE(rig.session->snapshot().lastError.has_value());
-        EXPECT_THAT(rig.session->snapshot().lastError->kind, Eq(ErrorKind::timeout));
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Timeout: apply timed out"));
+        EXPECT_EQ(rig.session->snapshot().lastError->kind, ErrorKind::timeout);
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Timeout: apply timed out");
         EXPECT_FALSE(indicator->isHidden());
-        EXPECT_THAT(indicator->text().toStdString(), StrEq("Pending changes: 1"));
+        EXPECT_EQ(indicator->text().toStdString(), "Pending changes: 1");
         const auto pending = rig.session->snapshot().unappliedChanges;
         ASSERT_THAT(pending, SizeIs(1));
-        EXPECT_THAT(pending[0].key, StrEq("amp.gain"));
+        EXPECT_EQ(pending[0].key, "amp.gain");
         const auto* pendingGain = std::get_if<IntegerValue>(&pending[0].value);
         ASSERT_THAT(pendingGain, NotNull());
-        EXPECT_THAT(pendingGain->value, Eq(99));
+        EXPECT_EQ(pendingGain->value, 99);
     }
 
 
@@ -959,25 +793,25 @@ namespace plug::test
         ASSERT_THAT(knobChange, NotNull());
         const auto* knobValue = std::get_if<IntegerValue>(&knobChange->value);
         ASSERT_THAT(knobValue, NotNull());
-        EXPECT_THAT(knobValue->value, Eq(55));
-        EXPECT_THAT(rig.script->applyCalls, Eq(0));
+        EXPECT_EQ(knobValue->value, 55);
+        EXPECT_EQ(rig.script->applyCalls, 0);
         EXPECT_FALSE(indicator->isHidden());
-        EXPECT_THAT(indicator->text().toStdString(), StrEq("Pending changes: 9"));
+        EXPECT_EQ(indicator->text().toStdString(), "Pending changes: 9");
 
         rig.executor.runAll();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.script->applyCalls, Eq(1));
+        EXPECT_EQ(rig.script->applyCalls, 1);
         const auto snapshot = rig.session->snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
         EXPECT_TRUE(snapshot.unappliedChanges.empty());
         ASSERT_TRUE(snapshot.deviceState.has_value());
         const auto* appliedKnob = core::findControl(*snapshot.deviceState, "effect.0.knob1");
         ASSERT_THAT(appliedKnob, NotNull());
         const auto* appliedValue = std::get_if<IntegerValue>(&appliedKnob->value);
         ASSERT_THAT(appliedValue, NotNull());
-        EXPECT_THAT(appliedValue->value, Eq(55));
-        EXPECT_THAT(indicator->text().toStdString(), StrEq("Applied"));
+        EXPECT_EQ(appliedValue->value, 55);
+        EXPECT_EQ(indicator->text().toStdString(), "Applied");
     }
 
 
@@ -1011,10 +845,10 @@ namespace plug::test
         rig.executor.runAll();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::error));
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Transport error: write failed"));
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::error);
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Transport error: write failed");
         EXPECT_FALSE(indicator->isHidden());
-        EXPECT_THAT(indicator->text().toStdString(), StrEq("Pending changes: 1"));
+        EXPECT_EQ(indicator->text().toStdString(), "Pending changes: 1");
         EXPECT_TRUE(retryAction->isEnabled());
         EXPECT_TRUE(reloadAction->isEnabled());
         EXPECT_FALSE(rig.ampSetEnabled());
@@ -1023,15 +857,15 @@ namespace plug::test
         rig.executor.runAll();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.script->applyCalls, Eq(2));
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::ready));
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Connected"));
+        EXPECT_EQ(rig.script->applyCalls, 2);
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::ready);
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Connected");
         EXPECT_FALSE(indicator->isHidden());
-        EXPECT_THAT(indicator->text().toStdString(), StrEq("Applied"));
+        EXPECT_EQ(indicator->text().toStdString(), "Applied");
         EXPECT_FALSE(retryAction->isEnabled());
         EXPECT_TRUE(reloadAction->isEnabled());
         EXPECT_TRUE(rig.ampSetEnabled());
-        EXPECT_THAT(gainSpinBox->value(), Eq(88));
+        EXPECT_EQ(gainSpinBox->value(), 88);
         EXPECT_TRUE(rig.session->snapshot().unappliedChanges.empty());
     }
 
@@ -1060,7 +894,7 @@ namespace plug::test
         rig.executor.runAll();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::error));
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::error);
         EXPECT_TRUE(retryAction->isEnabled());
         EXPECT_TRUE(reloadAction->isEnabled());
 
@@ -1079,16 +913,16 @@ namespace plug::test
         rig.executor.runAll();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.script->readCalls, Eq(2));
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::ready));
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Connected"));
+        EXPECT_EQ(rig.script->readCalls, 2);
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::ready);
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Connected");
         EXPECT_TRUE(rig.session->snapshot().unappliedChanges.empty());
         EXPECT_FALSE(indicator->isHidden());
-        EXPECT_THAT(indicator->text().toStdString(), StrEq("Applied"));
+        EXPECT_EQ(indicator->text().toStdString(), "Applied");
         EXPECT_FALSE(retryAction->isEnabled());
         EXPECT_TRUE(reloadAction->isEnabled());
         EXPECT_TRUE(rig.ampSetEnabled());
-        EXPECT_THAT(gainSpinBox->value(), Eq(33));
+        EXPECT_EQ(gainSpinBox->value(), 33);
     }
 
 
@@ -1115,20 +949,20 @@ namespace plug::test
         disconnectAction->trigger();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::disconnecting));
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::disconnecting);
         EXPECT_FALSE(indicator->isHidden());
-        EXPECT_THAT(indicator->text().toStdString(), StrEq("Pending changes: 1"));
+        EXPECT_EQ(indicator->text().toStdString(), "Pending changes: 1");
         EXPECT_FALSE(retryAction->isEnabled());
         EXPECT_FALSE(reloadAction->isEnabled());
 
         rig.executor.runAll();
         QCoreApplication::processEvents();
 
-        EXPECT_THAT(rig.script->applyCalls, Eq(0));
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::disconnected));
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Disconnected"));
+        EXPECT_EQ(rig.script->applyCalls, 0);
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::disconnected);
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Disconnected");
         EXPECT_FALSE(indicator->isHidden());
-        EXPECT_THAT(indicator->text().toStdString(), StrEq("Pending changes: 1"));
+        EXPECT_EQ(indicator->text().toStdString(), "Pending changes: 1");
         EXPECT_TRUE(connectAction->isEnabled());
         EXPECT_FALSE(disconnectAction->isEnabled());
         EXPECT_FALSE(retryAction->isEnabled());
@@ -1136,19 +970,19 @@ namespace plug::test
         EXPECT_FALSE(rig.ampSetEnabled());
         const auto retained = rig.session->snapshot().unappliedChanges;
         ASSERT_THAT(retained, SizeIs(1));
-        EXPECT_THAT(retained[0].key, StrEq("amp.gain"));
+        EXPECT_EQ(retained[0].key, "amp.gain");
         const auto* retainedGain = std::get_if<IntegerValue>(&retained[0].value);
         ASSERT_THAT(retainedGain, NotNull());
-        EXPECT_THAT(retainedGain->value, Eq(77));
+        EXPECT_EQ(retainedGain->value, 77);
 
         rig.connectReady();
 
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::ready));
-        EXPECT_THAT(rig.statusBar()->currentMessage().toStdString(), StrEq("Connected"));
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::ready);
+        EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Connected");
         EXPECT_TRUE(rig.ampSetEnabled());
-        EXPECT_THAT(gainSpinBox->value(), Eq(42));
+        EXPECT_EQ(gainSpinBox->value(), 42);
         EXPECT_FALSE(indicator->isHidden());
-        EXPECT_THAT(indicator->text().toStdString(), StrEq("Applied"));
+        EXPECT_EQ(indicator->text().toStdString(), "Applied");
         EXPECT_TRUE(reloadAction->isEnabled());
     }
 
@@ -1187,14 +1021,14 @@ namespace plug::test
         QCoreApplication::processEvents();
 
         EXPECT_TRUE(reconnectTriggered);
-        EXPECT_THAT(rig.script->applyCalls, Eq(1));
-        EXPECT_THAT(rig.session->snapshot().state, Eq(ConnectionState::ready));
-        EXPECT_THAT(rig.transport.openCalls, Eq(2));
+        EXPECT_EQ(rig.script->applyCalls, 1);
+        EXPECT_EQ(rig.session->snapshot().state, ConnectionState::ready);
+        EXPECT_EQ(rig.transport.openCalls, 2);
         EXPECT_TRUE(rig.session->snapshot().unappliedChanges.empty());
-        EXPECT_THAT(gainSpinBox->value(), Eq(55));
+        EXPECT_EQ(gainSpinBox->value(), 55);
         EXPECT_TRUE(rig.ampSetEnabled());
         EXPECT_FALSE(indicator->isHidden());
-        EXPECT_THAT(indicator->text().toStdString(), StrEq("Applied"));
+        EXPECT_EQ(indicator->text().toStdString(), "Applied");
     }
 
 
@@ -1210,7 +1044,7 @@ namespace plug::test
         auto* diagnostics = rig.diagnosticsIndicator();
         ASSERT_THAT(diagnostics, NotNull());
         EXPECT_FALSE(diagnostics->isHidden());
-        EXPECT_THAT(diagnostics->text().toStdString(), StrEq("Skipped items: 2"));
+        EXPECT_EQ(diagnostics->text().toStdString(), "Skipped items: 2");
         const auto tooltip = diagnostics->toolTip().toStdString();
         EXPECT_THAT(tooltip, HasSubstr("unknownAmpId"));
         EXPECT_THAT(tooltip, HasSubstr("[amp.model]"));
@@ -1284,10 +1118,10 @@ namespace plug::test
         ASSERT_THAT(cabinetCombo, NotNull());
         ASSERT_THAT(noiseGateCombo, NotNull());
 
-        EXPECT_THAT(ampCombo->count(), Eq(2));
-        EXPECT_THAT(ampCombo->itemText(0).toStdString(), StrEq("Clean"));
-        EXPECT_THAT(ampCombo->itemText(1).toStdString(), StrEq("Dirty"));
-        EXPECT_THAT(ampCombo->itemData(1).toString().toStdString(), StrEq("dirty"));
+        EXPECT_EQ(ampCombo->count(), 2);
+        EXPECT_EQ(ampCombo->itemText(0).toStdString(), "Clean");
+        EXPECT_EQ(ampCombo->itemText(1).toStdString(), "Dirty");
+        EXPECT_EQ(ampCombo->itemData(1).toString().toStdString(), "dirty");
 
         auto* centralWidget = amplifier.findChild<QWidget*>("centralwidget");
         ASSERT_THAT(centralWidget, NotNull());
@@ -1297,20 +1131,20 @@ namespace plug::test
         ASSERT_THAT(gainDial, NotNull());
         ASSERT_THAT(gainSpinBox, NotNull());
         ASSERT_THAT(gainLabel, NotNull());
-        EXPECT_THAT(gainDial->maximum(), Eq(10));
-        EXPECT_THAT(gainSpinBox->maximum(), Eq(10));
-        EXPECT_THAT(gainLabel->text().toStdString(), StrEq("Gain"));
+        EXPECT_EQ(gainDial->maximum(), 10);
+        EXPECT_EQ(gainSpinBox->maximum(), 10);
+        EXPECT_EQ(gainLabel->text().toStdString(), "Gain");
 
         ampCombo->setCurrentIndex(1);
-        EXPECT_THAT(cabinetCombo->currentText().toStdString(), StrEq("Big Cab"));
-        EXPECT_THAT(noiseGateCombo->currentText().toStdString(), StrEq("On"));
+        EXPECT_EQ(cabinetCombo->currentText().toStdString(), "Big Cab");
+        EXPECT_EQ(noiseGateCombo->currentText().toStdString(), "On");
 
         Effect effect(nullptr, FxSlot{0});
         effect.configureProfile(profile);
         auto* effectCombo = effect.findChild<QComboBox*>("comboBox");
         ASSERT_THAT(effectCombo, NotNull());
-        EXPECT_THAT(effectCombo->count(), Eq(2));
-        EXPECT_THAT(effectCombo->itemText(1).toStdString(), StrEq("Echo"));
+        EXPECT_EQ(effectCombo->count(), 2);
+        EXPECT_EQ(effectCombo->itemText(1).toStdString(), "Echo");
 
         effectCombo->setCurrentIndex(1);
         auto* timeDial = effect.findChild<QDial*>("dial");
@@ -1323,15 +1157,15 @@ namespace plug::test
         ASSERT_THAT(disabledDial, NotNull());
         ASSERT_THAT(timeLabel, NotNull());
         ASSERT_THAT(disabledLabel, NotNull());
-        EXPECT_THAT(timeDial->maximum(), Eq(42));
-        EXPECT_THAT(mixDial->maximum(), Eq(100));
+        EXPECT_EQ(timeDial->maximum(), 42);
+        EXPECT_EQ(mixDial->maximum(), 100);
         EXPECT_TRUE(timeDial->isEnabled());
         EXPECT_TRUE(mixDial->isEnabled());
         EXPECT_FALSE(disabledDial->isEnabled());
-        EXPECT_THAT(timeLabel->text().toStdString(), StrEq("&Time"));
+        EXPECT_EQ(timeLabel->text().toStdString(), "&Time");
         EXPECT_TRUE(disabledLabel->text().isEmpty());
-        EXPECT_THAT(timeDial->value(), Eq(7));
-        EXPECT_THAT(mixDial->value(), Eq(9));
+        EXPECT_EQ(timeDial->value(), 7);
+        EXPECT_EQ(mixDial->value(), 9);
     }
 }
 

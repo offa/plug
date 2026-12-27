@@ -92,7 +92,7 @@ namespace plug::test
 
         UsbComm com = create();
         const auto n = com.send(data);
-        EXPECT_THAT(n, Eq(4));
+        EXPECT_EQ(n, 4u);
     }
 
     TEST_F(UsbCommTest, receiveReceivesData)
@@ -105,7 +105,7 @@ namespace plug::test
 
         UsbComm com = create();
         const auto received = com.receive(data.size());
-        EXPECT_THAT(received, Eq(data));
+        EXPECT_EQ(received, data);
     }
 
     TEST_F(UsbCommTest, modelName)
@@ -114,7 +114,7 @@ namespace plug::test
         EXPECT_CALL(*deviceMock, name()).WillOnce(Return("USB Device Name"));
 
         UsbComm com = create();
-        EXPECT_THAT(com.name(), Eq("USB Device Name"));
+        EXPECT_EQ(com.name(), "USB Device Name");
     }
 
 }

@@ -27,6 +27,7 @@
 #include "core/Progress.h"
 #include "core/Protocol.h"
 #include "core/Transport.h"
+#include "harness/FakeApplication.h"
 #include <gmock/gmock.h>
 #include <algorithm>
 #include <chrono>
@@ -51,194 +52,6 @@ namespace plug::test
 
     namespace
     {
-        struct FakeConnectionState
-        {
-            bool open{true};
-            int closeCalls{0};
-        };
-
-
-        class FakeConnection final : public TransportConnection
-        {
-        public:
-            explicit FakeConnection(std::shared_ptr<FakeConnectionState> state)
-                : state_(std::move(state))
-            {
-            }
-
-
-            Result<std::size_t> write(std::span<const Byte>, const CancellationToken&) override
-            {
-                return Result<std::size_t>::failure(Error{ErrorKind::internal, "unused"});
-            }
-
-
-            Result<ByteBuffer> read(std::size_t, const CancellationToken&) override
-            {
-                return Result<ByteBuffer>::failure(Error{ErrorKind::internal, "unused"});
-            }
-
-
-            Status close() override
-            {
-                ++state_->closeCalls;
-                state_->open = false;
-                return Status::success();
-            }
-
-
-            bool isOpen() const noexcept override
-            {
-                return state_->open;
-            }
-
-
-        private:
-            std::shared_ptr<FakeConnectionState> state_;
-        };
-
-
-        class FakeTransport final : public Transport
-        {
-        public:
-            Result<std::vector<DeviceInfo>> discover(const CancellationToken&) override
-            {
-                ++discoverCalls;
-                if (onDiscover)
-                {
-                    return onDiscover();
-                }
-                return Result<std::vector<DeviceInfo>>::success(std::vector<DeviceInfo>{});
-            }
-
-
-            Result<std::unique_ptr<TransportConnection>> open(const DeviceInfo&, const InterfaceConfig& configuration, const CancellationToken&) override
-            {
-                ++openCalls;
-                openedConfigurations.push_back(configuration);
-                if (onOpen)
-                {
-                    return onOpen();
-                }
-
-                auto state = std::make_shared<FakeConnectionState>();
-                connectionStates.push_back(state);
-                std::unique_ptr<TransportConnection> connection = std::make_unique<FakeConnection>(state);
-                return Result<std::unique_ptr<TransportConnection>>::success(std::move(connection));
-            }
-
-
-            std::function<Result<std::vector<DeviceInfo>>()> onDiscover;
-            std::function<Result<std::unique_ptr<TransportConnection>>()> onOpen;
-            int discoverCalls{0};
-            int openCalls{0};
-            std::vector<InterfaceConfig> openedConfigurations;
-            std::vector<std::shared_ptr<FakeConnectionState>> connectionStates;
-        };
-
-
-        struct ProtocolScript
-        {
-            std::function<Result<DeviceState>(const CancellationToken&, const ProgressCallback&)> onRead;
-            std::function<Status(std::span<const ControlChange>, const CancellationToken&, const ProgressCallback&)> onApply;
-            std::function<Status()> onClose;
-            DeviceState initialState;
-            int readCalls{0};
-            int applyCalls{0};
-            int closeCalls{0};
-            std::vector<std::vector<ControlChange>> appliedBatches;
-        };
-
-
-        class FakeProtocolSession final : public ProtocolSession
-        {
-        public:
-            explicit FakeProtocolSession(std::shared_ptr<ProtocolScript> script)
-                : script_(std::move(script))
-            {
-            }
-
-
-            Result<DeviceState> readState(const CancellationToken& cancellation, const ProgressCallback& progress) override
-            {
-                ++script_->readCalls;
-                if (progress)
-                {
-                    progress(ProgressUpdate{ProgressPhase::loadingState, "fake read"});
-                }
-                if (script_->onRead)
-                {
-                    return script_->onRead(cancellation, progress);
-                }
-                return Result<DeviceState>::success(script_->initialState);
-            }
-
-
-            Status applyChanges(std::span<const ControlChange> changes, const CancellationToken& cancellation, const ProgressCallback& progress) override
-            {
-                ++script_->applyCalls;
-                if (progress)
-                {
-                    progress(ProgressUpdate{ProgressPhase::applying, "fake apply"});
-                }
-                script_->appliedBatches.emplace_back(changes.begin(), changes.end());
-                if (script_->onApply)
-                {
-                    return script_->onApply(changes, cancellation, progress);
-                }
-                return Status::success();
-            }
-
-
-            Status close() override
-            {
-                ++script_->closeCalls;
-                if (script_->onClose)
-                {
-                    return script_->onClose();
-                }
-                return Status::success();
-            }
-
-
-        private:
-            std::shared_ptr<ProtocolScript> script_;
-        };
-
-
-        class FakeProtocolFamily final : public ProtocolFamily
-        {
-        public:
-            FakeProtocolFamily(DeviceProfile profileValue, std::shared_ptr<ProtocolScript> scriptValue)
-                : profile(std::move(profileValue)), script(std::move(scriptValue))
-            {
-            }
-
-
-            std::optional<DeviceProfile> matchProfile(const DeviceInfo& device) const override
-            {
-                if (core::matches(profile, device.vendorId, device.productId))
-                {
-                    return profile;
-                }
-                return std::nullopt;
-            }
-
-
-            Result<std::unique_ptr<ProtocolSession>> openSession(const DeviceInfo&, const DeviceProfile&, TransportConnection&, const CancellationToken&, const ProgressCallback&) override
-            {
-                ++openCalls;
-                std::unique_ptr<ProtocolSession> session = std::make_unique<FakeProtocolSession>(script);
-                return Result<std::unique_ptr<ProtocolSession>>::success(std::move(session));
-            }
-
-
-            DeviceProfile profile;
-            std::shared_ptr<ProtocolScript> script;
-            int openCalls{0};
-        };
-
-
         DeviceState makeState(int gain, int volume = 0)
         {
             DeviceState state;
@@ -282,13 +95,14 @@ namespace plug::test
             TestRig()
                 : profile(makeProfile()), family(profile, script), service(executor, transport, std::vector<ProtocolFamily*>{&family}, events.listener())
             {
+                script->emitProgress = true;
                 script->initialState = makeState(0);
             }
 
 
             ManualExecutor executor;
             FakeTransport transport;
-            std::shared_ptr<ProtocolScript> script = std::make_shared<ProtocolScript>();
+            std::shared_ptr<FakeProtocolScript> script = std::make_shared<FakeProtocolScript>();
             DeviceInfo device{"usb:1ed8:0005:0", "Test Device", 0x1ed8, 0x0005};
             DeviceProfile profile;
             FakeProtocolFamily family;
@@ -301,7 +115,7 @@ namespace plug::test
         {
             rig.service.connect(rig.device);
             rig.executor.runAll();
-            ASSERT_THAT(rig.service.snapshot().state, Eq(ConnectionState::ready));
+            ASSERT_EQ(rig.service.snapshot().state, ConnectionState::ready);
         }
 
 
@@ -352,10 +166,10 @@ namespace plug::test
                       { order.push_back(1); });
         executor.post([&order]
                       { order.push_back(2); });
-        EXPECT_THAT(executor.pending(), Eq(2));
+        EXPECT_EQ(executor.pending(), 2u);
         executor.runAll();
         EXPECT_THAT(order, ElementsAre(1, 2));
-        EXPECT_THAT(executor.pending(), Eq(0));
+        EXPECT_EQ(executor.pending(), 0u);
     }
 
 
@@ -377,36 +191,36 @@ namespace plug::test
         rig.script->initialState = makeState(42);
         rig.service.connect(rig.device);
 
-        EXPECT_THAT(rig.executor.pending(), Eq(1));
-        EXPECT_THAT(rig.service.snapshot().state, Eq(ConnectionState::connecting));
+        EXPECT_EQ(rig.executor.pending(), 1u);
+        EXPECT_EQ(rig.service.snapshot().state, ConnectionState::connecting);
 
         rig.executor.runAll();
 
-        EXPECT_THAT(rig.transport.openCalls, Eq(1));
+        EXPECT_EQ(rig.transport.openCalls, 1);
         ASSERT_THAT(rig.transport.openedConfigurations, SizeIs(1));
-        EXPECT_THAT(rig.transport.openedConfigurations[0].interfaceNumber, Eq(3));
-        EXPECT_THAT(rig.transport.openedConfigurations[0].endpointIn, Eq(0x83));
-        EXPECT_THAT(rig.transport.openedConfigurations[0].endpointOut, Eq(0x03));
-        EXPECT_THAT(rig.transport.openedConfigurations[0].transferTimeout.count(), Eq(250));
-        EXPECT_THAT(rig.family.openCalls, Eq(1));
-        EXPECT_THAT(rig.script->readCalls, Eq(1));
+        EXPECT_EQ(rig.transport.openedConfigurations[0].interfaceNumber, 3);
+        EXPECT_EQ(rig.transport.openedConfigurations[0].endpointIn, 0x83);
+        EXPECT_EQ(rig.transport.openedConfigurations[0].endpointOut, 0x03);
+        EXPECT_EQ(rig.transport.openedConfigurations[0].transferTimeout.count(), 250);
+        EXPECT_EQ(rig.family.openCalls, 1);
+        EXPECT_EQ(rig.script->readCalls, 1);
 
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
         EXPECT_NE(snapshot.session, 0u);
         EXPECT_TRUE(snapshot.device.has_value());
         EXPECT_TRUE(snapshot.profile.has_value());
         EXPECT_FALSE(snapshot.lastError.has_value());
-        EXPECT_THAT(deviceValue(snapshot, "amp.gain"), Eq(42));
+        EXPECT_EQ(deviceValue(snapshot, "amp.gain"), 42);
 
         ASSERT_FALSE(rig.events.snapshots.empty());
-        EXPECT_THAT(rig.events.snapshots.front().state, Eq(ConnectionState::connecting));
-        EXPECT_THAT(rig.events.snapshots.back().state, Eq(ConnectionState::ready));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::connect, true), Eq(1));
+        EXPECT_EQ(rig.events.snapshots.front().state, ConnectionState::connecting);
+        EXPECT_EQ(rig.events.snapshots.back().state, ConnectionState::ready);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::connect, true), 1u);
 
         const std::size_t progressCount = rig.events.progress.size();
         ASSERT_GE(progressCount, 2u);
-        EXPECT_THAT(rig.events.progress.front().update.phase, Eq(ProgressPhase::connecting));
+        EXPECT_EQ(rig.events.progress.front().update.phase, ProgressPhase::connecting);
         bool sawLoading = false;
         for (const auto& update : rig.events.progress)
         {
@@ -424,12 +238,12 @@ namespace plug::test
         rig.executor.runAll();
 
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::error));
+        EXPECT_EQ(snapshot.state, ConnectionState::error);
         ASSERT_TRUE(snapshot.lastError.has_value());
-        EXPECT_THAT(snapshot.lastError->kind, Eq(ErrorKind::unsupportedDevice));
-        EXPECT_THAT(rig.transport.openCalls, Eq(0));
-        EXPECT_THAT(rig.family.openCalls, Eq(0));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::connect, false), Eq(1));
+        EXPECT_EQ(snapshot.lastError->kind, ErrorKind::unsupportedDevice);
+        EXPECT_EQ(rig.transport.openCalls, 0);
+        EXPECT_EQ(rig.family.openCalls, 0);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::connect, false), 1u);
     }
 
 
@@ -444,12 +258,12 @@ namespace plug::test
         rig.executor.runAll();
 
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::error));
+        EXPECT_EQ(snapshot.state, ConnectionState::error);
         ASSERT_TRUE(snapshot.lastError.has_value());
-        EXPECT_THAT(snapshot.lastError->kind, Eq(ErrorKind::transport));
+        EXPECT_EQ(snapshot.lastError->kind, ErrorKind::transport);
         EXPECT_THAT(snapshot.lastError->message, HasSubstr("open failed"));
-        EXPECT_THAT(rig.family.openCalls, Eq(0));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::connect, false), Eq(1));
+        EXPECT_EQ(rig.family.openCalls, 0);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::connect, false), 1u);
     }
 
 
@@ -464,13 +278,13 @@ namespace plug::test
         rig.executor.runAll();
 
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::error));
+        EXPECT_EQ(snapshot.state, ConnectionState::error);
         ASSERT_TRUE(snapshot.lastError.has_value());
-        EXPECT_THAT(snapshot.lastError->kind, Eq(ErrorKind::timeout));
-        EXPECT_THAT(rig.script->closeCalls, Eq(1));
+        EXPECT_EQ(snapshot.lastError->kind, ErrorKind::timeout);
+        EXPECT_EQ(rig.script->closeCalls, 1);
         ASSERT_THAT(rig.transport.connectionStates, SizeIs(1));
-        EXPECT_THAT(rig.transport.connectionStates[0]->closeCalls, Eq(1));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::connect, false), Eq(1));
+        EXPECT_EQ(rig.transport.connectionStates[0]->closeCalls, 1);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::connect, false), 1u);
     }
 
 
@@ -483,28 +297,28 @@ namespace plug::test
         rig.service.submitControlChange(ControlChange{"amp.gain", IntegerValue{2}});
         rig.service.submitControlChange(ControlChange{"amp.volume", IntegerValue{5}});
 
-        EXPECT_THAT(rig.executor.pending(), Eq(1));
+        EXPECT_EQ(rig.executor.pending(), 1u);
         const auto pendingSnapshot = rig.service.snapshot();
         ASSERT_THAT(pendingSnapshot.unappliedChanges, SizeIs(2));
         ASSERT_THAT(pendingValue(pendingSnapshot, "amp.gain"), NotNull());
-        EXPECT_THAT(integerValue(*pendingValue(pendingSnapshot, "amp.gain")), Eq(2));
+        EXPECT_EQ(integerValue(*pendingValue(pendingSnapshot, "amp.gain")), 2);
 
         rig.executor.runAll();
 
-        EXPECT_THAT(rig.script->applyCalls, Eq(1));
+        EXPECT_EQ(rig.script->applyCalls, 1);
         ASSERT_THAT(rig.script->appliedBatches, SizeIs(1));
         EXPECT_THAT(rig.script->appliedBatches[0], SizeIs(2));
-        EXPECT_THAT(rig.script->appliedBatches[0][0].key, StrEq("amp.gain"));
-        EXPECT_THAT(integerValue(rig.script->appliedBatches[0][0].value), Eq(2));
-        EXPECT_THAT(rig.script->appliedBatches[0][1].key, StrEq("amp.volume"));
-        EXPECT_THAT(integerValue(rig.script->appliedBatches[0][1].value), Eq(5));
+        EXPECT_EQ(rig.script->appliedBatches[0][0].key, "amp.gain");
+        EXPECT_EQ(integerValue(rig.script->appliedBatches[0][0].value), 2);
+        EXPECT_EQ(rig.script->appliedBatches[0][1].key, "amp.volume");
+        EXPECT_EQ(integerValue(rig.script->appliedBatches[0][1].value), 5);
 
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
-        EXPECT_THAT(deviceValue(snapshot, "amp.gain"), Eq(2));
-        EXPECT_THAT(deviceValue(snapshot, "amp.volume"), Eq(5));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
+        EXPECT_EQ(deviceValue(snapshot, "amp.gain"), 2);
+        EXPECT_EQ(deviceValue(snapshot, "amp.volume"), 5);
         EXPECT_TRUE(snapshot.unappliedChanges.empty());
-        EXPECT_THAT(countOperations(rig.events, OperationKind::apply, true), Eq(1));
+        EXPECT_EQ(countOperations(rig.events, OperationKind::apply, true), 1u);
     }
 
 
@@ -527,14 +341,14 @@ namespace plug::test
         rig.service.submitControlChange(ControlChange{"amp.gain", IntegerValue{2}});
         rig.executor.runAll();
 
-        EXPECT_THAT(rig.script->applyCalls, Eq(2));
+        EXPECT_EQ(rig.script->applyCalls, 2);
         ASSERT_THAT(rig.script->appliedBatches, SizeIs(2));
-        EXPECT_THAT(integerValue(rig.script->appliedBatches[0][0].value), Eq(2));
-        EXPECT_THAT(integerValue(rig.script->appliedBatches[1][0].value), Eq(9));
+        EXPECT_EQ(integerValue(rig.script->appliedBatches[0][0].value), 2);
+        EXPECT_EQ(integerValue(rig.script->appliedBatches[1][0].value), 9);
 
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
-        EXPECT_THAT(deviceValue(snapshot, "amp.gain"), Eq(9));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
+        EXPECT_EQ(deviceValue(snapshot, "amp.gain"), 9);
         EXPECT_TRUE(snapshot.unappliedChanges.empty());
     }
 
@@ -559,25 +373,25 @@ namespace plug::test
         rig.executor.runAll();
 
         auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::error));
+        EXPECT_EQ(snapshot.state, ConnectionState::error);
         ASSERT_TRUE(snapshot.lastError.has_value());
-        EXPECT_THAT(snapshot.lastError->kind, Eq(ErrorKind::transport));
+        EXPECT_EQ(snapshot.lastError->kind, ErrorKind::transport);
         EXPECT_THAT(snapshot.unappliedChanges, SizeIs(1));
         ASSERT_THAT(pendingValue(snapshot, "amp.gain"), NotNull());
-        EXPECT_THAT(integerValue(*pendingValue(snapshot, "amp.gain")), Eq(7));
-        EXPECT_THAT(deviceValue(snapshot, "amp.gain"), Eq(0));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::apply, false), Eq(1));
+        EXPECT_EQ(integerValue(*pendingValue(snapshot, "amp.gain")), 7);
+        EXPECT_EQ(deviceValue(snapshot, "amp.gain"), 0);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::apply, false), 1u);
 
         rig.service.retryPendingChanges();
         rig.executor.runAll();
 
-        EXPECT_THAT(rig.script->applyCalls, Eq(2));
+        EXPECT_EQ(rig.script->applyCalls, 2);
         snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
         EXPECT_FALSE(snapshot.lastError.has_value());
         EXPECT_TRUE(snapshot.unappliedChanges.empty());
-        EXPECT_THAT(deviceValue(snapshot, "amp.gain"), Eq(7));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::apply, true), Eq(1));
+        EXPECT_EQ(deviceValue(snapshot, "amp.gain"), 7);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::apply, true), 1u);
     }
 
 
@@ -594,14 +408,14 @@ namespace plug::test
         rig.service.reload();
         rig.executor.runAll();
 
-        EXPECT_THAT(rig.script->applyCalls, Eq(0));
-        EXPECT_THAT(rig.script->readCalls, Eq(2));
+        EXPECT_EQ(rig.script->applyCalls, 0);
+        EXPECT_EQ(rig.script->readCalls, 2);
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
         EXPECT_FALSE(snapshot.lastError.has_value());
         EXPECT_TRUE(snapshot.unappliedChanges.empty());
-        EXPECT_THAT(deviceValue(snapshot, "amp.gain"), Eq(42));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::reload, true), Eq(1));
+        EXPECT_EQ(deviceValue(snapshot, "amp.gain"), 42);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::reload, true), 1u);
     }
 
 
@@ -618,11 +432,11 @@ namespace plug::test
         rig.executor.runAll();
 
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::error));
+        EXPECT_EQ(snapshot.state, ConnectionState::error);
         ASSERT_TRUE(snapshot.lastError.has_value());
-        EXPECT_THAT(snapshot.lastError->kind, Eq(ErrorKind::timeout));
-        EXPECT_THAT(deviceValue(snapshot, "amp.gain"), Eq(0));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::reload, false), Eq(1));
+        EXPECT_EQ(snapshot.lastError->kind, ErrorKind::timeout);
+        EXPECT_EQ(deviceValue(snapshot, "amp.gain"), 0);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::reload, false), 1u);
     }
 
 
@@ -635,16 +449,16 @@ namespace plug::test
         rig.service.disconnect();
         rig.executor.runAll();
 
-        EXPECT_THAT(rig.script->applyCalls, Eq(0));
+        EXPECT_EQ(rig.script->applyCalls, 0);
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::disconnected));
+        EXPECT_EQ(snapshot.state, ConnectionState::disconnected);
         EXPECT_THAT(snapshot.unappliedChanges, SizeIs(1));
         ASSERT_THAT(pendingValue(snapshot, "amp.gain"), NotNull());
-        EXPECT_THAT(integerValue(*pendingValue(snapshot, "amp.gain")), Eq(7));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::apply, false), Eq(0));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::disconnect, true), Eq(1));
+        EXPECT_EQ(integerValue(*pendingValue(snapshot, "amp.gain")), 7);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::apply, false), 0u);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::disconnect, true), 1u);
         ASSERT_THAT(rig.transport.connectionStates, SizeIs(1));
-        EXPECT_THAT(rig.transport.connectionStates[0]->closeCalls, Eq(1));
+        EXPECT_EQ(rig.transport.connectionStates[0]->closeCalls, 1);
     }
 
 
@@ -657,14 +471,14 @@ namespace plug::test
         rig.service.cancelPendingChanges();
         rig.executor.runAll();
 
-        EXPECT_THAT(rig.script->applyCalls, Eq(0));
+        EXPECT_EQ(rig.script->applyCalls, 0);
         const auto snapshot = rig.service.snapshot();
         EXPECT_TRUE(snapshot.unappliedChanges.empty());
-        EXPECT_THAT(countOperations(rig.events, OperationKind::apply, false), Eq(1));
+        EXPECT_EQ(countOperations(rig.events, OperationKind::apply, false), 1u);
         const auto itr = std::find_if(rig.events.operations.cbegin(), rig.events.operations.cend(), [](const auto& result)
                                       { return result.kind == OperationKind::apply; });
         ASSERT_TRUE(itr != rig.events.operations.cend());
-        EXPECT_THAT(itr->status.error().kind, Eq(ErrorKind::cancelled));
+        EXPECT_EQ(itr->status.error().kind, ErrorKind::cancelled);
     }
 
 
@@ -684,13 +498,13 @@ namespace plug::test
 
         EXPECT_TRUE(cancellationObserved);
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::disconnected));
+        EXPECT_EQ(snapshot.state, ConnectionState::disconnected);
         EXPECT_FALSE(snapshot.lastError.has_value());
-        EXPECT_THAT(countOperations(rig.events, OperationKind::connect, true), Eq(0));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::connect, false), Eq(0));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::disconnect, true), Eq(1));
+        EXPECT_EQ(countOperations(rig.events, OperationKind::connect, true), 0u);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::connect, false), 0u);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::disconnect, true), 1u);
         ASSERT_THAT(rig.transport.connectionStates, SizeIs(1));
-        EXPECT_THAT(rig.transport.connectionStates[0]->closeCalls, Eq(1));
+        EXPECT_EQ(rig.transport.connectionStates[0]->closeCalls, 1);
         for (const auto& event : rig.events.snapshots)
         {
             EXPECT_NE(event.state, ConnectionState::ready);
@@ -722,15 +536,15 @@ namespace plug::test
 
         EXPECT_TRUE(reconnected);
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
         EXPECT_NE(snapshot.session, firstSession);
-        EXPECT_THAT(deviceValue(snapshot, "amp.gain"), Eq(55));
+        EXPECT_EQ(deviceValue(snapshot, "amp.gain"), 55);
         EXPECT_TRUE(snapshot.unappliedChanges.empty());
         EXPECT_FALSE(snapshot.lastError.has_value());
-        EXPECT_THAT(countOperations(rig.events, OperationKind::apply, true), Eq(0));
+        EXPECT_EQ(countOperations(rig.events, OperationKind::apply, true), 0u);
         ASSERT_THAT(rig.transport.connectionStates, SizeIs(2));
-        EXPECT_THAT(rig.transport.connectionStates[0]->closeCalls, Eq(1));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::connect, true), Eq(2));
+        EXPECT_EQ(rig.transport.connectionStates[0]->closeCalls, 1);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::connect, true), 2u);
     }
 
 
@@ -745,22 +559,22 @@ namespace plug::test
 
         rig.service.connect();
 
-        EXPECT_THAT(rig.service.snapshot().state, Eq(ConnectionState::connecting));
-        EXPECT_THAT(rig.transport.discoverCalls, Eq(0));
-        EXPECT_THAT(rig.executor.pending(), Eq(1));
+        EXPECT_EQ(rig.service.snapshot().state, ConnectionState::connecting);
+        EXPECT_EQ(rig.transport.discoverCalls, 0);
+        EXPECT_EQ(rig.executor.pending(), 1u);
 
         rig.executor.runAll();
 
-        EXPECT_THAT(rig.transport.discoverCalls, Eq(1));
-        EXPECT_THAT(rig.transport.openCalls, Eq(1));
-        EXPECT_THAT(rig.family.openCalls, Eq(1));
+        EXPECT_EQ(rig.transport.discoverCalls, 1);
+        EXPECT_EQ(rig.transport.openCalls, 1);
+        EXPECT_EQ(rig.family.openCalls, 1);
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
         ASSERT_TRUE(snapshot.device.has_value());
-        EXPECT_THAT(snapshot.device->id, StrEq(rig.device.id));
+        EXPECT_EQ(snapshot.device->id, rig.device.id);
         EXPECT_TRUE(snapshot.profile.has_value());
-        EXPECT_THAT(deviceValue(snapshot, "amp.gain"), Eq(0));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::connect, true), Eq(1));
+        EXPECT_EQ(deviceValue(snapshot, "amp.gain"), 0);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::connect, true), 1u);
     }
 
 
@@ -776,13 +590,13 @@ namespace plug::test
         rig.executor.runAll();
 
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::error));
+        EXPECT_EQ(snapshot.state, ConnectionState::error);
         ASSERT_TRUE(snapshot.lastError.has_value());
-        EXPECT_THAT(snapshot.lastError->kind, Eq(ErrorKind::unsupportedDevice));
-        EXPECT_THAT(rig.transport.discoverCalls, Eq(1));
-        EXPECT_THAT(rig.transport.openCalls, Eq(0));
-        EXPECT_THAT(rig.family.openCalls, Eq(0));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::connect, false), Eq(1));
+        EXPECT_EQ(snapshot.lastError->kind, ErrorKind::unsupportedDevice);
+        EXPECT_EQ(rig.transport.discoverCalls, 1);
+        EXPECT_EQ(rig.transport.openCalls, 0);
+        EXPECT_EQ(rig.family.openCalls, 0);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::connect, false), 1u);
     }
 
 
@@ -798,13 +612,13 @@ namespace plug::test
         rig.executor.runAll();
 
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::error));
+        EXPECT_EQ(snapshot.state, ConnectionState::error);
         ASSERT_TRUE(snapshot.lastError.has_value());
-        EXPECT_THAT(snapshot.lastError->kind, Eq(ErrorKind::transport));
+        EXPECT_EQ(snapshot.lastError->kind, ErrorKind::transport);
         EXPECT_THAT(snapshot.lastError->message, HasSubstr("discovery failed"));
-        EXPECT_THAT(rig.transport.discoverCalls, Eq(1));
-        EXPECT_THAT(rig.transport.openCalls, Eq(0));
-        EXPECT_THAT(countOperations(rig.events, OperationKind::connect, false), Eq(1));
+        EXPECT_EQ(rig.transport.discoverCalls, 1);
+        EXPECT_EQ(rig.transport.openCalls, 0);
+        EXPECT_EQ(countOperations(rig.events, OperationKind::connect, false), 1u);
     }
 
 
@@ -822,7 +636,7 @@ namespace plug::test
         EXPECT_TRUE(rig.events.operations.empty());
         EXPECT_FALSE(replacement.snapshots.empty());
         EXPECT_FALSE(replacement.progress.empty());
-        EXPECT_THAT(countOperations(replacement, OperationKind::connect, true), Eq(1));
+        EXPECT_EQ(countOperations(replacement, OperationKind::connect, true), 1u);
     }
 
 
@@ -834,16 +648,16 @@ namespace plug::test
 
         rig.service.disconnect();
         rig.executor.runAll();
-        EXPECT_THAT(rig.service.snapshot().state, Eq(ConnectionState::disconnected));
+        EXPECT_EQ(rig.service.snapshot().state, ConnectionState::disconnected);
 
         rig.service.connect(rig.device);
         rig.executor.runAll();
         const auto snapshot = rig.service.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
         EXPECT_NE(snapshot.session, firstSession);
-        EXPECT_THAT(rig.transport.openCalls, Eq(2));
+        EXPECT_EQ(rig.transport.openCalls, 2);
         EXPECT_THAT(rig.transport.connectionStates, SizeIs(2));
-        EXPECT_THAT(rig.transport.connectionStates[0]->closeCalls, Eq(1));
+        EXPECT_EQ(rig.transport.connectionStates[0]->closeCalls, 1);
         EXPECT_FALSE(snapshot.lastError.has_value());
     }
 }

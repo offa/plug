@@ -41,7 +41,7 @@ namespace plug::test
 
         EXPECT_TRUE(result.isSuccess());
         EXPECT_TRUE(static_cast<bool>(result));
-        EXPECT_THAT(result.value(), Eq(42));
+        EXPECT_EQ(result.value(), 42);
     }
 
 
@@ -51,8 +51,8 @@ namespace plug::test
 
         EXPECT_FALSE(result.isSuccess());
         EXPECT_FALSE(static_cast<bool>(result));
-        EXPECT_THAT(result.error().kind, Eq(ErrorKind::timeout));
-        EXPECT_THAT(result.error().message, StrEq("no response"));
+        EXPECT_EQ(result.error().kind, ErrorKind::timeout);
+        EXPECT_EQ(result.error().message, "no response");
     }
 
 
@@ -63,7 +63,7 @@ namespace plug::test
 
         EXPECT_TRUE(success.isSuccess());
         EXPECT_FALSE(failure.isSuccess());
-        EXPECT_THAT(failure.error().kind, Eq(ErrorKind::disconnected));
+        EXPECT_EQ(failure.error().kind, ErrorKind::disconnected);
     }
 
 
@@ -93,10 +93,10 @@ namespace plug::test
 
     TEST(CoreControlTest, valueTypeMatchesTheStoredVariant)
     {
-        EXPECT_THAT(valueType(ControlValue{BooleanValue{true}}), Eq(ValueType::boolean));
-        EXPECT_THAT(valueType(ControlValue{IntegerValue{3}}), Eq(ValueType::integer));
-        EXPECT_THAT(valueType(ControlValue{ChoiceValue{"clean"}}), Eq(ValueType::choice));
-        EXPECT_THAT(valueType(ControlValue{TextValue{"preset"}}), Eq(ValueType::text));
+        EXPECT_EQ(valueType(ControlValue{BooleanValue{true}}), ValueType::boolean);
+        EXPECT_EQ(valueType(ControlValue{IntegerValue{3}}), ValueType::integer);
+        EXPECT_EQ(valueType(ControlValue{ChoiceValue{"clean"}}), ValueType::choice);
+        EXPECT_EQ(valueType(ControlValue{TextValue{"preset"}}), ValueType::text);
     }
 
 
@@ -109,10 +109,10 @@ namespace plug::test
         const auto* gain = findControl(state, "amp.gain");
         ASSERT_THAT(gain, NotNull());
         ASSERT_TRUE(std::holds_alternative<IntegerValue>(gain->value));
-        EXPECT_THAT(std::get<IntegerValue>(gain->value).value, Eq(4));
+        EXPECT_EQ(std::get<IntegerValue>(gain->value).value, 4);
 
         EXPECT_TRUE(setControlValue(state, "amp.gain", IntegerValue{7}));
-        EXPECT_THAT(std::get<IntegerValue>(findControl(state, "amp.gain")->value).value, Eq(7));
+        EXPECT_EQ(std::get<IntegerValue>(findControl(state, "amp.gain")->value).value, 7);
         EXPECT_FALSE(setControlValue(state, "amp.missing", IntegerValue{1}));
     }
 
@@ -138,7 +138,7 @@ namespace plug::test
         ASSERT_THAT(catalog, NotNull());
         const auto* choice = findChoice(*catalog, "clean");
         ASSERT_THAT(choice, NotNull());
-        EXPECT_THAT(choice->label, StrEq("Clean Amp"));
+        EXPECT_EQ(choice->label, "Clean Amp");
 
         EXPECT_TRUE(supports(profile, UseCase::readState));
         EXPECT_FALSE(supports(profile, UseCase::firmwareUpdate));

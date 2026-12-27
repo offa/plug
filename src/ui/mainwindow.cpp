@@ -554,8 +554,7 @@ namespace plug
         {
             return;
         }
-        const bool hasDedicatedControls = core::findChoiceCatalog(*snapshot.profile, "amps") != nullptr
-                                          || core::findChoiceCatalog(*snapshot.profile, "effects") != nullptr;
+        const bool hasDedicatedControls = core::findChoiceCatalog(*snapshot.profile, "amps") != nullptr || core::findChoiceCatalog(*snapshot.profile, "effects") != nullptr;
         const bool showGenericProfile = !hasDedicatedControls;
 
         if (stateLoaded && snapshot.session == loadedSession)

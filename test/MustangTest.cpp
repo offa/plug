@@ -45,10 +45,6 @@ namespace plug::test
             m = std::make_unique<com::Mustang>(DeviceModel{"Test Device", DeviceModel::Category::MustangV1, 100}, conn);
         }
 
-        void TearDown() override
-        {
-        }
-
         [[nodiscard]] std::vector<std::uint8_t> createEmptyPacketData() const
         {
             return std::vector<std::uint8_t>(packetRawTypeSize, 0x00);
@@ -152,7 +148,7 @@ namespace plug::test
 
 
         const auto [signalChain, presets] = m->start_amp();
-        EXPECT_THAT(signalChain.name(), StrEq(actualName));
+        EXPECT_EQ(signalChain.name(), actualName);
 
         static_cast<void>(presets);
     }
@@ -296,10 +292,10 @@ namespace plug::test
 
         const auto [signalChain, presetList] = m->start_amp();
 
-        EXPECT_THAT(presetList.size(), Eq(numPresetPackets / 2));
-        EXPECT_THAT(presetList[0], StrEq("abc"));
-        EXPECT_THAT(presetList[1], StrEq("def"));
-        EXPECT_THAT(presetList[2], StrEq("ghi"));
+        EXPECT_EQ(presetList.size(), numPresetPackets / 2);
+        EXPECT_EQ(presetList[0], "abc");
+        EXPECT_EQ(presetList[1], "def");
+        EXPECT_EQ(presetList[2], "ghi");
 
         static_cast<void>(signalChain);
     }
@@ -389,7 +385,7 @@ namespace plug::test
             .WillOnce(Return(noData));
 
         const auto signalChain = m->load_memory_bank(slot);
-        EXPECT_THAT(signalChain.name(), StrEq("abc"));
+        EXPECT_EQ(signalChain.name(), "abc");
     }
 
     TEST_F(MustangTest, loadMemoryBankReceivesAmpValues)
@@ -635,8 +631,8 @@ namespace plug::test
     TEST_F(MustangTest, getDeviceModelReturnsInfos)
     {
         const auto model = m->getDeviceModel();
-        EXPECT_THAT(model.name(), Eq("Test Device"));
-        EXPECT_THAT(model.category(), Eq(DeviceModel::Category::MustangV1));
-        EXPECT_THAT(model.numberOfPresets(), Eq(100));
+        EXPECT_EQ(model.name(), "Test Device");
+        EXPECT_EQ(model.category(), DeviceModel::Category::MustangV1);
+        EXPECT_EQ(model.numberOfPresets(), 100);
     }
 }

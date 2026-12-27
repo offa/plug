@@ -20,13 +20,21 @@
 
 #pragma once
 
+#include <algorithm>
 #include <gmock/gmock.h>
 
 namespace plug::test::matcher
 {
     MATCHER_P(BufferIs, expected, "")
     {
-        return std::equal(expected.cbegin(), expected.cend(), arg);
+        if constexpr (requires { arg.size(); })
+        {
+            return std::ranges::equal(arg, expected);
+        }
+        else
+        {
+            return std::equal(expected.cbegin(), expected.cend(), arg);
+        }
     }
 
 }

@@ -28,6 +28,7 @@
 #include "core/Progress.h"
 #include "core/Protocol.h"
 #include "core/Transport.h"
+#include "harness/FakeApplication.h"
 #include "SourceDir.h"
 #include "ui/ProfileView.h"
 #include "ui/mainwindow.h"
@@ -170,173 +171,28 @@ namespace plug::test
         }
 
 
-        struct AlternateConnectionState
+        void configureAlternateTransport(FakeTransport& transport)
         {
-            bool open{true};
-            int closeCalls{0};
-        };
+            transport.unusedErrorKind = ErrorKind::unsupportedOperation;
+            transport.onDiscover = []
+            {
+                return Result<std::vector<DeviceInfo>>::success(std::vector<DeviceInfo>{alternateDevice()});
+            };
+        }
 
 
-        class AlternateConnection final : public TransportConnection
+        void configureAlternateScript(const std::shared_ptr<FakeProtocolScript>& script)
         {
-        public:
-            explicit AlternateConnection(std::shared_ptr<AlternateConnectionState> state)
-                : state_(std::move(state))
+            auto* scriptPtr = script.get();
+            script->onApply = [scriptPtr](std::span<const ControlChange> changes, const CancellationToken&, const ProgressCallback&)
             {
-            }
-
-
-            Result<std::size_t> write(std::span<const Byte>, const CancellationToken&) override
-            {
-                return Result<std::size_t>::failure(Error{ErrorKind::unsupportedOperation, "unused"});
-            }
-
-
-            Result<ByteBuffer> read(std::size_t, const CancellationToken&) override
-            {
-                return Result<ByteBuffer>::failure(Error{ErrorKind::unsupportedOperation, "unused"});
-            }
-
-
-            Status close() override
-            {
-                ++state_->closeCalls;
-                state_->open = false;
-                return Status::success();
-            }
-
-
-            bool isOpen() const noexcept override
-            {
-                return state_->open;
-            }
-
-
-        private:
-            std::shared_ptr<AlternateConnectionState> state_;
-        };
-
-
-        class AlternateTransport final : public Transport
-        {
-        public:
-            explicit AlternateTransport(DeviceInfo deviceValue)
-                : device(std::move(deviceValue))
-            {
-            }
-
-
-            Result<std::vector<DeviceInfo>> discover(const CancellationToken&) override
-            {
-                ++discoverCalls;
-                return Result<std::vector<DeviceInfo>>::success(std::vector<DeviceInfo>{device});
-            }
-
-
-            Result<std::unique_ptr<TransportConnection>> open(const DeviceInfo&, const InterfaceConfig& configuration, const CancellationToken&) override
-            {
-                ++openCalls;
-                lastConfiguration = configuration;
-                auto state = std::make_shared<AlternateConnectionState>();
-                connectionStates.push_back(state);
-                std::unique_ptr<TransportConnection> connection = std::make_unique<AlternateConnection>(state);
-                return Result<std::unique_ptr<TransportConnection>>::success(std::move(connection));
-            }
-
-
-            DeviceInfo device;
-            InterfaceConfig lastConfiguration;
-            int discoverCalls{0};
-            int openCalls{0};
-            std::vector<std::shared_ptr<AlternateConnectionState>> connectionStates;
-        };
-
-
-        struct AlternateScript
-        {
-            DeviceState state;
-            int readCalls{0};
-            int applyCalls{0};
-            int closeCalls{0};
-            std::vector<std::vector<ControlChange>> appliedBatches;
-        };
-
-
-        class AlternateSession final : public ProtocolSession
-        {
-        public:
-            explicit AlternateSession(std::shared_ptr<AlternateScript> script)
-                : script_(std::move(script))
-            {
-            }
-
-
-            Result<DeviceState> readState(const CancellationToken&, const ProgressCallback& progress) override
-            {
-                ++script_->readCalls;
-                if (progress)
-                {
-                    progress(ProgressUpdate{ProgressPhase::loadingState, "reading alternate state"});
-                }
-                return Result<DeviceState>::success(script_->state);
-            }
-
-
-            Status applyChanges(std::span<const ControlChange> changes, const CancellationToken&, const ProgressCallback&) override
-            {
-                ++script_->applyCalls;
-                script_->appliedBatches.emplace_back(changes.begin(), changes.end());
                 for (const auto& change : changes)
                 {
-                    static_cast<void>(setControlValue(script_->state, change.key, change.value));
+                    static_cast<void>(setControlValue(scriptPtr->initialState, change.key, change.value));
                 }
                 return Status::success();
-            }
-
-
-            Status close() override
-            {
-                ++script_->closeCalls;
-                return Status::success();
-            }
-
-
-        private:
-            std::shared_ptr<AlternateScript> script_;
-        };
-
-
-        class AlternateFamily final : public ProtocolFamily
-        {
-        public:
-            AlternateFamily(DeviceProfile profileValue, std::shared_ptr<AlternateScript> scriptValue)
-                : profile(std::move(profileValue)), script(std::move(scriptValue))
-            {
-            }
-
-
-            std::optional<DeviceProfile> matchProfile(const DeviceInfo& deviceInfo) const override
-            {
-                if (core::matches(profile, deviceInfo.vendorId, deviceInfo.productId))
-                {
-                    return profile;
-                }
-                return std::nullopt;
-            }
-
-
-            Result<std::unique_ptr<ProtocolSession>> openSession(const DeviceInfo&, const DeviceProfile&, TransportConnection&, const CancellationToken&, const ProgressCallback&) override
-            {
-                ++openCalls;
-                std::unique_ptr<ProtocolSession> session = std::make_unique<AlternateSession>(script);
-                return Result<std::unique_ptr<ProtocolSession>>::success(std::move(session));
-            }
-
-
-            DeviceProfile profile;
-            std::shared_ptr<AlternateScript> script;
-            int openCalls{0};
-        };
+            };
+        }
 
 
         const ControlChange* findChange(const std::vector<ControlChange>& changes, std::string_view key)
@@ -433,10 +289,12 @@ namespace plug::test
     TEST(ExtensibilityTest, alternateFamilyRunsThroughApplicationSession)
     {
         auto profile = makeAlternateProfile();
-        auto script = std::make_shared<AlternateScript>();
-        script->state = makeAlternateState();
-        AlternateFamily family{profile, script};
-        AlternateTransport transport{alternateDevice()};
+        auto script = std::make_shared<FakeProtocolScript>();
+        script->initialState = makeAlternateState();
+        configureAlternateScript(script);
+        FakeProtocolFamily family{profile, script};
+        FakeTransport transport{};
+        configureAlternateTransport(transport);
         ManualExecutor executor;
         ApplicationSession session{executor, transport, std::vector<ProtocolFamily*>{&family}};
 
@@ -444,22 +302,23 @@ namespace plug::test
         executor.runAll();
 
         auto snapshot = session.snapshot();
-        ASSERT_THAT(snapshot.state, Eq(ConnectionState::ready));
+        ASSERT_EQ(snapshot.state, ConnectionState::ready);
         ASSERT_TRUE(snapshot.profile.has_value());
         ASSERT_TRUE(snapshot.deviceState.has_value());
-        EXPECT_THAT(snapshot.profile->id.family, StrEq("toneforge"));
-        EXPECT_THAT(snapshot.profile->id.model, StrEq("tf-2"));
-        EXPECT_THAT(snapshot.profile->sections.size(), Eq(4));
-        EXPECT_THAT(snapshot.deviceState->sections.size(), Eq(4));
-        EXPECT_THAT(snapshot.deviceState->diagnostics.size(), Eq(1));
-        EXPECT_THAT(transport.discoverCalls, Eq(1));
-        EXPECT_THAT(transport.openCalls, Eq(1));
-        EXPECT_THAT(transport.lastConfiguration.interfaceNumber, Eq(2));
-        EXPECT_THAT(transport.lastConfiguration.endpointIn, Eq(0x82));
-        EXPECT_THAT(transport.lastConfiguration.endpointOut, Eq(0x02));
-        EXPECT_THAT(transport.lastConfiguration.transferTimeout.count(), Eq(250));
-        EXPECT_THAT(script->readCalls, Eq(1));
-        EXPECT_THAT(family.openCalls, Eq(1));
+        EXPECT_EQ(snapshot.profile->id.family, "toneforge");
+        EXPECT_EQ(snapshot.profile->id.model, "tf-2");
+        EXPECT_EQ(snapshot.profile->sections.size(), 4u);
+        EXPECT_EQ(snapshot.deviceState->sections.size(), 4u);
+        EXPECT_EQ(snapshot.deviceState->diagnostics.size(), 1u);
+        EXPECT_EQ(transport.discoverCalls, 1);
+        EXPECT_EQ(transport.openCalls, 1);
+        ASSERT_THAT(transport.openedConfigurations, SizeIs(1));
+        EXPECT_EQ(transport.openedConfigurations.back().interfaceNumber, 2);
+        EXPECT_EQ(transport.openedConfigurations.back().endpointIn, 0x82);
+        EXPECT_EQ(transport.openedConfigurations.back().endpointOut, 0x02);
+        EXPECT_EQ(transport.openedConfigurations.back().transferTimeout.count(), 250);
+        EXPECT_EQ(script->readCalls, 1);
+        EXPECT_EQ(family.openCalls, 1);
 
         session.submitControlChanges({
             ControlChange{"input.boost", BooleanValue{true}},
@@ -469,10 +328,10 @@ namespace plug::test
         });
         executor.runAll();
 
-        ASSERT_THAT(script->applyCalls, Eq(1));
-        ASSERT_THAT(script->appliedBatches.size(), Eq(1));
+        ASSERT_EQ(script->applyCalls, 1);
+        ASSERT_EQ(script->appliedBatches.size(), 1u);
         const auto& batch = script->appliedBatches.front();
-        ASSERT_THAT(batch.size(), Eq(4));
+        ASSERT_EQ(batch.size(), 4u);
 
         const auto* boostChange = findChange(batch, "input.boost");
         ASSERT_THAT(boostChange, NotNull());
@@ -484,22 +343,22 @@ namespace plug::test
         ASSERT_THAT(modeChange, NotNull());
         const auto* modeValue = std::get_if<ChoiceValue>(&modeChange->value);
         ASSERT_THAT(modeValue, NotNull());
-        EXPECT_THAT(modeValue->choice, StrEq("modern"));
+        EXPECT_EQ(modeValue->choice, "modern");
 
         const auto* mixChange = findChange(batch, "ambience.mix");
         ASSERT_THAT(mixChange, NotNull());
         const auto* mixChangeValue = std::get_if<IntegerValue>(&mixChange->value);
         ASSERT_THAT(mixChangeValue, NotNull());
-        EXPECT_THAT(mixChangeValue->value, Eq(80));
+        EXPECT_EQ(mixChangeValue->value, 80);
 
         const auto* titleChange = findChange(batch, "patch.title");
         ASSERT_THAT(titleChange, NotNull());
         const auto* titleValue = std::get_if<TextValue>(&titleChange->value);
         ASSERT_THAT(titleValue, NotNull());
-        EXPECT_THAT(titleValue->text, StrEq("Sunset Drive"));
+        EXPECT_EQ(titleValue->text, "Sunset Drive");
 
         snapshot = session.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
         EXPECT_TRUE(snapshot.unappliedChanges.empty());
         ASSERT_TRUE(snapshot.deviceState.has_value());
         const auto* boostState = findControl(*snapshot.deviceState, "input.boost");
@@ -511,29 +370,31 @@ namespace plug::test
         ASSERT_THAT(mixState, NotNull());
         const auto* mixStateValue = std::get_if<IntegerValue>(&mixState->value);
         ASSERT_THAT(mixStateValue, NotNull());
-        EXPECT_THAT(mixStateValue->value, Eq(80));
+        EXPECT_EQ(mixStateValue->value, 80);
         const auto* titleState = findControl(*snapshot.deviceState, "patch.title");
         ASSERT_THAT(titleState, NotNull());
         const auto* titleStateValue = std::get_if<TextValue>(&titleState->value);
         ASSERT_THAT(titleStateValue, NotNull());
-        EXPECT_THAT(titleStateValue->text, StrEq("Sunset Drive"));
+        EXPECT_EQ(titleStateValue->text, "Sunset Drive");
 
         session.disconnect();
         executor.runAll();
-        EXPECT_THAT(session.snapshot().state, Eq(ConnectionState::disconnected));
-        EXPECT_THAT(script->closeCalls, Eq(1));
-        ASSERT_THAT(transport.connectionStates.size(), Eq(1));
-        EXPECT_THAT(transport.connectionStates.front()->closeCalls, Eq(1));
+        EXPECT_EQ(session.snapshot().state, ConnectionState::disconnected);
+        EXPECT_EQ(script->closeCalls, 1);
+        ASSERT_EQ(transport.connectionStates.size(), 1u);
+        EXPECT_EQ(transport.connectionStates.front()->closeCalls, 1);
     }
 
 
     TEST(ExtensibilityTest, alternateProfileRendersAndAppliesThroughMainWindow)
     {
         auto profile = makeAlternateProfile();
-        auto script = std::make_shared<AlternateScript>();
-        script->state = makeAlternateState();
-        AlternateFamily family{profile, script};
-        AlternateTransport transport{alternateDevice()};
+        auto script = std::make_shared<FakeProtocolScript>();
+        script->initialState = makeAlternateState();
+        configureAlternateScript(script);
+        FakeProtocolFamily family{profile, script};
+        FakeTransport transport{};
+        configureAlternateTransport(transport);
         ManualExecutor executor;
         ApplicationSession session{executor, transport, std::vector<ProtocolFamily*>{&family}};
         MainWindow window{session};
@@ -544,7 +405,7 @@ namespace plug::test
         QCoreApplication::processEvents();
         executor.runAll();
         QCoreApplication::processEvents();
-        ASSERT_THAT(session.snapshot().state, Eq(ConnectionState::ready));
+        ASSERT_EQ(session.snapshot().state, ConnectionState::ready);
 
         auto* view = window.findChild<QWidget*>("profileView");
         ASSERT_THAT(view, NotNull());
@@ -553,10 +414,10 @@ namespace plug::test
         auto* scrollArea = window.findChild<QScrollArea*>("profileScrollArea");
         ASSERT_THAT(scrollArea, NotNull());
         EXPECT_FALSE(scrollArea->isHidden());
-        EXPECT_THAT(scrollArea->widget(), Eq(view));
+        EXPECT_EQ(scrollArea->widget(), view);
         EXPECT_LT(window.minimumSizeHint().height(), 500);
-        EXPECT_THAT(window.windowTitle().toStdString(), StrEq("PLUG - ToneForge TF-2"));
-        EXPECT_THAT(window.accessibleName().toStdString(), StrEq("Main window: ToneForge TF-2"));
+        EXPECT_EQ(window.windowTitle().toStdString(), "PLUG - ToneForge TF-2");
+        EXPECT_EQ(window.accessibleName().toStdString(), "Main window: ToneForge TF-2");
 
         auto* amplifierButton = window.findChild<QWidget*>("Amplifier");
         ASSERT_THAT(amplifierButton, NotNull());
@@ -576,10 +437,10 @@ namespace plug::test
         ASSERT_THAT(toneSection, NotNull());
         ASSERT_THAT(ambienceSection, NotNull());
         ASSERT_THAT(patchSection, NotNull());
-        EXPECT_THAT(inputSection->title().toStdString(), StrEq("Input Stage"));
-        EXPECT_THAT(toneSection->title().toStdString(), StrEq("Tone Stack"));
-        EXPECT_THAT(ambienceSection->title().toStdString(), StrEq("Ambience"));
-        EXPECT_THAT(patchSection->title().toStdString(), StrEq("Patch"));
+        EXPECT_EQ(inputSection->title().toStdString(), "Input Stage");
+        EXPECT_EQ(toneSection->title().toStdString(), "Tone Stack");
+        EXPECT_EQ(ambienceSection->title().toStdString(), "Ambience");
+        EXPECT_EQ(patchSection->title().toStdString(), "Patch");
 
         auto* boost = view->findChild<QCheckBox*>("control:input.boost");
         auto* voice = view->findChild<QComboBox*>("control:input.voice");
@@ -597,26 +458,26 @@ namespace plug::test
         ASSERT_THAT(mix, NotNull());
         ASSERT_THAT(title, NotNull());
         ASSERT_THAT(driveLabel, NotNull());
-        EXPECT_THAT(driveLabel->text().toStdString(), StrEq("Drive"));
+        EXPECT_EQ(driveLabel->text().toStdString(), "Drive");
 
         EXPECT_FALSE(boost->isChecked());
-        EXPECT_THAT(drive->minimum(), Eq(-12));
-        EXPECT_THAT(drive->maximum(), Eq(12));
-        EXPECT_THAT(drive->singleStep(), Eq(2));
-        EXPECT_THAT(drive->value(), Eq(-4));
-        EXPECT_THAT(voice->count(), Eq(2));
-        EXPECT_THAT(voice->itemText(0).toStdString(), StrEq("Clean"));
-        EXPECT_THAT(voice->itemText(1).toStdString(), StrEq("Crunch"));
-        EXPECT_THAT(voice->itemData(1).toString().toStdString(), StrEq("crunch"));
-        EXPECT_THAT(voice->currentText().toStdString(), StrEq("Clean"));
-        EXPECT_THAT(mode->currentText().toStdString(), StrEq("Vintage"));
-        EXPECT_THAT(ambienceKind->count(), Eq(3));
-        EXPECT_THAT(ambienceKind->currentText().toStdString(), StrEq("Plate"));
-        EXPECT_THAT(mix->minimum(), Eq(0));
-        EXPECT_THAT(mix->maximum(), Eq(100));
-        EXPECT_THAT(mix->singleStep(), Eq(5));
-        EXPECT_THAT(mix->value(), Eq(35));
-        EXPECT_THAT(title->text().toStdString(), StrEq("Night Drive"));
+        EXPECT_EQ(drive->minimum(), -12);
+        EXPECT_EQ(drive->maximum(), 12);
+        EXPECT_EQ(drive->singleStep(), 2);
+        EXPECT_EQ(drive->value(), -4);
+        EXPECT_EQ(voice->count(), 2);
+        EXPECT_EQ(voice->itemText(0).toStdString(), "Clean");
+        EXPECT_EQ(voice->itemText(1).toStdString(), "Crunch");
+        EXPECT_EQ(voice->itemData(1).toString().toStdString(), "crunch");
+        EXPECT_EQ(voice->currentText().toStdString(), "Clean");
+        EXPECT_EQ(mode->currentText().toStdString(), "Vintage");
+        EXPECT_EQ(ambienceKind->count(), 3);
+        EXPECT_EQ(ambienceKind->currentText().toStdString(), "Plate");
+        EXPECT_EQ(mix->minimum(), 0);
+        EXPECT_EQ(mix->maximum(), 100);
+        EXPECT_EQ(mix->singleStep(), 5);
+        EXPECT_EQ(mix->value(), 35);
+        EXPECT_EQ(title->text().toStdString(), "Night Drive");
 
         boost->setChecked(true);
         drive->setValue(8);
@@ -629,10 +490,10 @@ namespace plug::test
         executor.runAll();
         QCoreApplication::processEvents();
 
-        ASSERT_THAT(script->applyCalls, Eq(1));
-        ASSERT_THAT(script->appliedBatches.size(), Eq(1));
+        ASSERT_EQ(script->applyCalls, 1);
+        ASSERT_EQ(script->appliedBatches.size(), 1u);
         const auto& batch = script->appliedBatches.front();
-        EXPECT_THAT(batch.size(), Eq(7));
+        EXPECT_EQ(batch.size(), 7u);
 
         const auto* boostChange = findChange(batch, "input.boost");
         ASSERT_THAT(boostChange, NotNull());
@@ -644,53 +505,53 @@ namespace plug::test
         ASSERT_THAT(driveChange, NotNull());
         const auto* driveValue = std::get_if<IntegerValue>(&driveChange->value);
         ASSERT_THAT(driveValue, NotNull());
-        EXPECT_THAT(driveValue->value, Eq(8));
+        EXPECT_EQ(driveValue->value, 8);
 
         const auto* voiceChange = findChange(batch, "input.voice");
         ASSERT_THAT(voiceChange, NotNull());
         const auto* voiceValue = std::get_if<ChoiceValue>(&voiceChange->value);
         ASSERT_THAT(voiceValue, NotNull());
-        EXPECT_THAT(voiceValue->choice, StrEq("crunch"));
+        EXPECT_EQ(voiceValue->choice, "crunch");
 
         const auto* modeChange = findChange(batch, "tone.mode");
         ASSERT_THAT(modeChange, NotNull());
         const auto* modeValue = std::get_if<ChoiceValue>(&modeChange->value);
         ASSERT_THAT(modeValue, NotNull());
-        EXPECT_THAT(modeValue->choice, StrEq("modern"));
+        EXPECT_EQ(modeValue->choice, "modern");
 
         const auto* ambienceChange = findChange(batch, "ambience.kind");
         ASSERT_THAT(ambienceChange, NotNull());
         const auto* ambienceValue = std::get_if<ChoiceValue>(&ambienceChange->value);
         ASSERT_THAT(ambienceValue, NotNull());
-        EXPECT_THAT(ambienceValue->choice, StrEq("hall"));
+        EXPECT_EQ(ambienceValue->choice, "hall");
 
         const auto* mixChange = findChange(batch, "ambience.mix");
         ASSERT_THAT(mixChange, NotNull());
         const auto* mixChangeValue = std::get_if<IntegerValue>(&mixChange->value);
         ASSERT_THAT(mixChangeValue, NotNull());
-        EXPECT_THAT(mixChangeValue->value, Eq(55));
+        EXPECT_EQ(mixChangeValue->value, 55);
 
         const auto* titleChange = findChange(batch, "patch.title");
         ASSERT_THAT(titleChange, NotNull());
         const auto* titleValue = std::get_if<TextValue>(&titleChange->value);
         ASSERT_THAT(titleValue, NotNull());
-        EXPECT_THAT(titleValue->text, StrEq("Sunset Drive"));
+        EXPECT_EQ(titleValue->text, "Sunset Drive");
 
         const auto snapshot = session.snapshot();
-        EXPECT_THAT(snapshot.state, Eq(ConnectionState::ready));
+        EXPECT_EQ(snapshot.state, ConnectionState::ready);
         EXPECT_TRUE(snapshot.unappliedChanges.empty());
 
         auto* diagnostics = window.findChild<QLabel*>("diagnosticsIndicator");
         ASSERT_THAT(diagnostics, NotNull());
         EXPECT_FALSE(diagnostics->isHidden());
-        EXPECT_THAT(diagnostics->text().toStdString(), StrEq("Skipped items: 1"));
+        EXPECT_EQ(diagnostics->text().toStdString(), "Skipped items: 1");
         auto* pending = window.findChild<QLabel*>("pendingIndicator");
         ASSERT_THAT(pending, NotNull());
         EXPECT_FALSE(pending->isHidden());
-        EXPECT_THAT(pending->text().toStdString(), StrEq("Applied"));
+        EXPECT_EQ(pending->text().toStdString(), "Applied");
         auto* statusBar = window.findChild<QStatusBar*>("statusBar");
         ASSERT_THAT(statusBar, NotNull());
-        EXPECT_THAT(statusBar->currentMessage().toStdString(), StrEq("Connected"));
+        EXPECT_EQ(statusBar->currentMessage().toStdString(), "Connected");
     }
 
 

@@ -82,6 +82,7 @@ add_test(ApplicationSessionTest ApplicationSessionTest)
 target_link_libraries(ApplicationSessionTest PRIVATE
                         plug-application
                         plug-core
+                        TestFakes
                         TestLibs
                         )
 
@@ -131,6 +132,7 @@ set_tests_properties(UiLifecycleTest PROPERTIES
                         )
 target_link_libraries(UiLifecycleTest PRIVATE
                         plug-ui
+                        TestFakes
                         Qt6::Widgets
                         GTest::gmock
                         )
@@ -153,6 +155,7 @@ target_link_libraries(ExtensibilityTest PRIVATE
                         plug-ui
                         plug-application
                         plug-core
+                        TestFakes
                         Qt6::Widgets
                         GTest::gmock
                         )
