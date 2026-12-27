@@ -29,15 +29,7 @@ namespace plug
         : QDialog(parent),
           ui(std::make_unique<Ui::Settings>())
     {
-        QSettings settings;
-
         ui->setupUi(this);
-
-        ui->checkBox_2->setChecked(settings.value("Settings/connectOnStartup").toBool());
-        ui->checkBox_3->setChecked(settings.value("Settings/oneSetToSetThemAll").toBool());
-        ui->checkBox_4->setChecked(settings.value("Settings/keepWindowsOpen").toBool());
-        ui->checkBox_5->setChecked(settings.value("Settings/popupChangedWindows").toBool());
-        ui->checkBox_6->setChecked(settings.value("Settings/defaultEffectValues").toBool());
 
         connect(ui->checkBox_2, &QCheckBox::toggled, this, &Settings::change_connect);
         connect(ui->checkBox_3, &QCheckBox::toggled, this, &Settings::change_oneset);
@@ -48,37 +40,27 @@ namespace plug
 
     void Settings::change_connect(bool value)
     {
-        QSettings settings;
-
-        settings.setValue("Settings/connectOnStartup", value);
+        static_cast<void>(value);
     }
 
     void Settings::change_oneset(bool value)
     {
-        QSettings settings;
-
-        settings.setValue("Settings/oneSetToSetThemAll", value);
+        static_cast<void>(value);
     }
 
     void Settings::change_keepopen(bool value)
     {
-        QSettings settings;
-
-        settings.setValue("Settings/keepWindowsOpen", value);
+        static_cast<void>(value);
     }
 
     void Settings::change_popupwindows(bool value)
     {
-        QSettings settings;
-
-        settings.setValue("Settings/popupChangedWindows", value);
+        static_cast<void>(value);
     }
 
     void Settings::change_effectvalues(bool value)
     {
-        QSettings settings;
-
-        settings.setValue("Settings/defaultEffectValues", value);
+        static_cast<void>(value);
     }
 }
 

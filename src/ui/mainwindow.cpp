@@ -20,183 +20,319 @@
  */
 
 #include "ui/mainwindow.h"
+#include "ui/SessionStateAdapter.h"
+#include "ui/ProfileView.h"
 #include "ui/amplifier.h"
-#include "ui/defaulteffects.h"
 #include "ui/effect.h"
-#include "ui/library.h"
-#include "ui/loadfromamp.h"
-#include "ui/loadfromfile.h"
-#include "ui/quickpresets.h"
-#include "ui/save_effects.h"
-#include "ui/saveonamp.h"
-#include "ui/savetofile.h"
-#include "ui/settings.h"
-#include "com/Mustang.h"
-#include "com/ConnectionFactory.h"
-#include "com/CommunicationException.h"
-#include "com/MustangUpdater.h"
-#include "ui_defaulteffects.h"
 #include "ui_mainwindow.h"
-#include <algorithm>
-#include <QFileDialog>
+#include <QLabel>
 #include <QMessageBox>
-#include <QSettings>
+#include <QMetaObject>
+#include <QPushButton>
 #include <QShortcut>
-#include <QDebug>
+#include <QStringList>
+#include <algorithm>
+#include <array>
+#include <utility>
 
 namespace plug
 {
     namespace
     {
-        constexpr int check_fx_family(effects value)
+        QString errorCategory(core::ErrorKind kind)
         {
-            if (value == effects::EMPTY)
+            switch (kind)
             {
-                return 0;
+                case core::ErrorKind::cancelled:
+                    return QStringLiteral("Cancelled");
+                case core::ErrorKind::timeout:
+                    return QStringLiteral("Timeout");
+                case core::ErrorKind::disconnected:
+                    return QStringLiteral("Disconnected");
+                case core::ErrorKind::transport:
+                    return QStringLiteral("Transport error");
+                case core::ErrorKind::malformedResponse:
+                    return QStringLiteral("Malformed response");
+                case core::ErrorKind::protocolRejected:
+                    return QStringLiteral("Protocol rejected");
+                case core::ErrorKind::unsupportedOperation:
+                    return QStringLiteral("Unsupported operation");
+                case core::ErrorKind::unsupportedDevice:
+                    return QStringLiteral("Unsupported device");
+                case core::ErrorKind::internal:
+                    return QStringLiteral("Internal error");
             }
-            if ((value >= effects::OVERDRIVE) && (value <= effects::BIG_FUZZ))
+            return QStringLiteral("Error");
+        }
+
+
+        QString formatError(const core::Error& error)
+        {
+            const QString category = errorCategory(error.kind);
+            const QString message = QString::fromStdString(error.message);
+            return message.isEmpty() ? category : QStringLiteral("%1: %2").arg(category, message);
+        }
+
+
+        std::string choiceValue(const core::DeviceState& state, std::string_view key)
+        {
+            const auto* control = core::findControl(state, key);
+            if (control == nullptr)
             {
-                return 1;
+                return {};
             }
-            if ((value >= effects::SINE_CHORUS) && (value <= effects::DIATONIC_PITCH_SHIFTER))
+            if (const auto* value = std::get_if<core::ChoiceValue>(&control->value))
             {
-                return 2;
+                return value->choice;
             }
-            if ((value >= effects::MONO_DELAY) && (value <= effects::STEREO_TAPE_DELAY))
+            return {};
+        }
+
+
+        int integerValue(const core::DeviceState& state, std::string_view key, int fallback = 0)
+        {
+            const auto* control = core::findControl(state, key);
+            if (control == nullptr)
             {
-                return 3;
+                return fallback;
             }
-            if ((value >= effects::SMALL_HALL_REVERB) && (value <= effects::FENDER_65_SPRING_REVERB))
+            if (const auto* value = std::get_if<core::IntegerValue>(&control->value))
             {
-                return 4;
+                return value->value;
             }
+            return fallback;
+        }
+
+
+        bool booleanValue(const core::DeviceState& state, std::string_view key, bool fallback = true)
+        {
+            const auto* control = core::findControl(state, key);
+            if (control == nullptr)
+            {
+                return fallback;
+            }
+            if (const auto* value = std::get_if<core::BooleanValue>(&control->value))
+            {
+                return value->value;
+            }
+            return fallback;
+        }
+
+
+        std::uint8_t slotNumber(const std::string& id, std::size_t fallback)
+        {
+            if (!id.empty())
+            {
+                unsigned int value = 0;
+                bool valid = true;
+                for (const char character : id)
+                {
+                    if (character < '0' || character > '9')
+                    {
+                        valid = false;
+                        break;
+                    }
+                    value = (value * 10U) + static_cast<unsigned int>(character - '0');
+                }
+                if (valid && value <= 7U)
+                {
+                    return static_cast<std::uint8_t>(value);
+                }
+            }
+            return static_cast<std::uint8_t>(fallback <= 7U ? fallback : 0U);
+        }
+
+
+        EffectControlState effectStateForSlot(const core::DeviceState& state, const std::string& slotId)
+        {
+            EffectControlState result;
+            result.slotId = slotId;
+            result.modelId = "empty";
+
+            for (const auto& section : state.sections)
+            {
+                if (!section.key.starts_with("effect."))
+                {
+                    continue;
+                }
+                const auto prefix = section.key + ".";
+                if (choiceValue(state, prefix + "slot") != slotId)
+                {
+                    continue;
+                }
+                result.modelId = choiceValue(state, prefix + "model");
+                result.enabled = booleanValue(state, prefix + "enabled", true);
+                for (std::size_t index = 0; index < result.knobs.size(); ++index)
+                {
+                    result.knobs[index] = static_cast<unsigned char>(integerValue(state, prefix + "knob" + std::to_string(index + 1)));
+                }
+                return result;
+            }
+
+            return result;
+        }
+
+
+        std::size_t effectIndexForSlot(const core::DeviceState& state, const std::string& slotId)
+        {
+            const auto limit = state.sections.size() + 1;
+            for (std::size_t index = 0; index < limit; ++index)
+            {
+                const auto prefix = "effect." + std::to_string(index) + ".";
+                if (core::findControl(state, prefix + "slot") == nullptr)
+                {
+                    break;
+                }
+                if (choiceValue(state, prefix + "slot") == slotId)
+                {
+                    return index;
+                }
+            }
+
+            for (std::size_t index = 0; index < limit; ++index)
+            {
+                const auto prefix = "effect." + std::to_string(index) + ".";
+                if (core::findControl(state, prefix + "slot") == nullptr)
+                {
+                    break;
+                }
+                if (choiceValue(state, prefix + "model") == "empty")
+                {
+                    return index;
+                }
+            }
+
             return 0;
         }
 
+
+        std::vector<core::ControlChange> effectChangesForState(const core::DeviceState& state, const EffectControlState& effect)
+        {
+            const auto index = effectIndexForSlot(state, effect.slotId);
+            const auto prefix = "effect." + std::to_string(index) + ".";
+
+            std::vector<core::ControlChange> changes;
+            changes.reserve(9);
+            changes.push_back(core::ControlChange{prefix + "slot", core::ChoiceValue{effect.slotId}});
+            changes.push_back(core::ControlChange{prefix + "enabled", core::BooleanValue{effect.enabled}});
+            changes.push_back(core::ControlChange{prefix + "model", core::ChoiceValue{effect.modelId}});
+            for (std::size_t knob = 0; knob < effect.knobs.size(); ++knob)
+            {
+                changes.push_back(core::ControlChange{prefix + "knob" + std::to_string(knob + 1), core::IntegerValue{effect.knobs[knob]}});
+            }
+            return changes;
+        }
     }
 
 
-    MainWindow::MainWindow(QWidget* parent)
+    MainWindow::MainWindow(app::ApplicationSession& sessionReference, QWidget* parent)
         : QMainWindow(parent),
           ui(std::make_unique<Ui::MainWindow>()),
-          presetNames(100, ""),
-          amp_ops(nullptr),
-          effectComponents{{new Effect{this, FxSlot{0}},
-                            new Effect{this, FxSlot{1}},
-                            new Effect{this, FxSlot{2}},
-                            new Effect{this, FxSlot{3}},
-                            new Effect{this, FxSlot{4}},
-                            new Effect{this, FxSlot{5}},
-                            new Effect{this, FxSlot{6}},
-                            new Effect{this, FxSlot{7}}}}
+          session(sessionReference)
     {
         ui->setupUi(this);
 
-        // load window size
-        QSettings settings;
-        restoreGeometry(settings.value("Windows/mainWindowGeometry").toByteArray());
-        restoreState(settings.value("Windows/mainWindowState").toByteArray());
+        pendingIndicator = new QLabel(this);
+        pendingIndicator->setObjectName("pendingIndicator");
+        pendingIndicator->setVisible(false);
+        ui->statusBar->addPermanentWidget(pendingIndicator);
 
-        // setting default values if there was none
-        if (!settings.contains("Settings/connectOnStartup"))
-        {
-            settings.setValue("Settings/connectOnStartup", true);
-        }
-        if (!settings.contains("Settings/oneSetToSetThemAll"))
-        {
-            settings.setValue("Settings/oneSetToSetThemAll", false);
-        }
-        if (!settings.contains("Settings/keepWindowsOpen"))
-        {
-            settings.setValue("Settings/keepWindowsOpen", false);
-        }
-        if (!settings.contains("Settings/popupChangedWindows"))
-        {
-            settings.setValue("Settings/popupChangedWindows", true);
-        }
-        if (!settings.contains("Settings/defaultEffectValues"))
-        {
-            settings.setValue("Settings/defaultEffectValues", true);
-        }
+        diagnosticsIndicator = new QLabel(this);
+        diagnosticsIndicator->setObjectName("diagnosticsIndicator");
+        diagnosticsIndicator->setVisible(false);
+        ui->statusBar->addPermanentWidget(diagnosticsIndicator);
 
         // create child objects
         amp = new Amplifier(this);
-        save = new SaveOnAmp(this);
-        load = new LoadFromAmp(this);
-        seffects = new SaveEffects(this);
-        settings_win = new Settings(this);
-        saver = new SaveToFile(this);
-        quickpres = new QuickPresets(this);
-
-        connected = false;
+        profileView = new ProfileView(this);
+        profileView->setObjectName("profileView");
+        profileView->setControlChangeHandler([this](core::ControlChange change)
+                                             {
+                                                 if (applyingSnapshot || !isConnected())
+                                                 {
+                                                     return;
+                                                 }
+                                                 session.submitControlChange(std::move(change)); });
+        ui->verticalLayout->addWidget(profileView);
 
         // connect buttons to slots
         connect(ui->Amplifier, SIGNAL(clicked()), amp, SLOT(showAndActivate()));
-        connect(ui->EffectButton1, SIGNAL(clicked()), effectComponents[0], SLOT(showAndActivate()));
-        connect(ui->EffectButton2, SIGNAL(clicked()), effectComponents[1], SLOT(showAndActivate()));
-        connect(ui->EffectButton3, SIGNAL(clicked()), effectComponents[2], SLOT(showAndActivate()));
-        connect(ui->EffectButton4, SIGNAL(clicked()), effectComponents[3], SLOT(showAndActivate()));
-        connect(ui->FxEffectButton1, SIGNAL(clicked()), effectComponents[4], SLOT(showAndActivate()));
-        connect(ui->FxEffectButton2, SIGNAL(clicked()), effectComponents[5], SLOT(showAndActivate()));
-        connect(ui->FxEffectButton3, SIGNAL(clicked()), effectComponents[6], SLOT(showAndActivate()));
-        connect(ui->FxEffectButton4, SIGNAL(clicked()), effectComponents[7], SLOT(showAndActivate()));
-        connect(ui->actionConnect, SIGNAL(triggered()), this, SLOT(start_amp()));
-        connect(ui->actionDisconnect, SIGNAL(triggered()), this, SLOT(stop_amp()));
+        connect(ui->EffectButton1, &QPushButton::clicked, this, [this]
+                { showEffect(0); });
+        connect(ui->EffectButton2, &QPushButton::clicked, this, [this]
+                { showEffect(1); });
+        connect(ui->EffectButton3, &QPushButton::clicked, this, [this]
+                { showEffect(2); });
+        connect(ui->EffectButton4, &QPushButton::clicked, this, [this]
+                { showEffect(3); });
+        connect(ui->FxEffectButton1, &QPushButton::clicked, this, [this]
+                { showEffect(4); });
+        connect(ui->FxEffectButton2, &QPushButton::clicked, this, [this]
+                { showEffect(5); });
+        connect(ui->FxEffectButton3, &QPushButton::clicked, this, [this]
+                { showEffect(6); });
+        connect(ui->FxEffectButton4, &QPushButton::clicked, this, [this]
+                { showEffect(7); });
+        connect(ui->actionConnect, SIGNAL(triggered()), this, SLOT(connectDevice()));
+        connect(ui->actionDisconnect, SIGNAL(triggered()), this, SLOT(disconnectDevice()));
+        connect(ui->actionRetry, SIGNAL(triggered()), this, SLOT(retryPendingChanges()));
+        connect(ui->actionReload, SIGNAL(triggered()), this, SLOT(reloadDevice()));
         connect(ui->actionExit, SIGNAL(triggered()), this, SLOT(close()));
         connect(ui->actionAbout, SIGNAL(triggered()), this, SLOT(about()));
-        connect(ui->actionSave_to_amplifier, SIGNAL(triggered()), save, SLOT(show()));
-        connect(ui->action_Load_from_amplifier, SIGNAL(triggered()), load, SLOT(show()));
-        connect(ui->actionSave_effects, SIGNAL(triggered()), seffects, SLOT(open()));
-        connect(ui->action_Options, SIGNAL(triggered()), settings_win, SLOT(show()));
-        connect(ui->actionL_oad_from_file, SIGNAL(triggered()), this, SLOT(loadfile()));
-        connect(ui->actionS_ave_to_file, SIGNAL(triggered()), saver, SLOT(show()));
-        connect(ui->action_Library_view, SIGNAL(triggered()), this, SLOT(show_library()));
-        connect(ui->action_Update_firmware, SIGNAL(triggered()), this, SLOT(update_firmware()));
-        connect(ui->action_Default_effects, SIGNAL(triggered()), this, SLOT(show_default_effects()));
-        connect(ui->action_Quick_presets, SIGNAL(triggered()), quickpres, SLOT(show()));
-
-        // shortcuts to activate effect windows
-        for (int i = 0; i < 8; ++i)
-        {
-            auto* sc = new QShortcut(QKeySequence(Qt::CTRL | (Qt::Key_1 + i)), this, nullptr, nullptr, Qt::ApplicationShortcut);
-            connect(sc, &QShortcut::activated, this, [this, i]
-                    { showEffect(i); });
-        }
 
         QShortcut* showamp = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_A), this, nullptr, nullptr, Qt::ApplicationShortcut);
         connect(showamp, &QShortcut::activated, this, [this]
                 { show_amp(); });
-
-        // shortcuts for quick loading presets
-        for (int i = 0; i <= 9; ++i)
-        {
-            auto* sc = new QShortcut(QKeySequence(Qt::Key_0 + i), this, nullptr, nullptr, Qt::ApplicationShortcut);
-            connect(sc, &QShortcut::activated, this, [this, i]
-                    { loadPreset(i); });
-        }
 
         // shortcut to activate buttons
         QShortcut* shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A), this);
         connect(shortcut, &QShortcut::activated, this, [this]
                 { enable_buttons(); });
 
-        // connect the functions if needed
-        if (settings.value("Settings/connectOnStartup").toBool())
-        {
-            connect(this, SIGNAL(started()), this, SLOT(start_amp()));
-        }
+        session.setListener(app::ApplicationListener{
+            [this](const app::SessionSnapshot& snapshot)
+            {
+                QMetaObject::invokeMethod(this, [this, snapshot]
+                                          { presentSnapshot(snapshot); }, Qt::QueuedConnection);
+            },
+            [this](const app::SessionProgress& progress)
+            {
+                const auto step = progress.update.step;
+                QMetaObject::invokeMethod(this, [this, step]
+                                          {
+                    if (!step.empty() && sessionSnapshot.state != app::ConnectionState::disconnecting && sessionSnapshot.state != app::ConnectionState::disconnected)
+                    {
+                        ui->statusBar->showMessage(QString::fromStdString(step));
+                    } }, Qt::QueuedConnection);
+            },
+            [this](const app::OperationResult& result)
+            {
+                const auto error = result.status.isSuccess() ? std::optional<core::Error>{} : std::optional<core::Error>{result.status.error()};
+                QMetaObject::invokeMethod(this, [this, error]
+                                          {
+                    if (error.has_value())
+                    {
+                        ui->statusBar->showMessage(formatError(*error), 5000);
+                    } }, Qt::QueuedConnection);
+            }});
 
-        this->show();
-        this->repaint();
-
-        emit started();
+        // no automatic connection on startup; explicit Connect action only
+        presentSnapshot(session.snapshot());
     }
 
     MainWindow::~MainWindow()
     {
-        QSettings settings;
-        settings.setValue("Windows/mainWindowGeometry", saveGeometry());
-        settings.setValue("Windows/mainWindowState", saveState());
+        session.setListener({});
+        for (auto* shortcut : effectShortcuts)
+        {
+            delete shortcut;
+        }
+        effectShortcuts.clear();
+        for (auto* effect : effectComponents)
+        {
+            delete effect;
+        }
+        effectComponents.clear();
     }
 
     void MainWindow::about()
@@ -219,402 +355,410 @@ namespace plug
     }
 
 
-    void MainWindow::start_amp()
+    void MainWindow::connectDevice()
     {
-        QSettings settings;
-        amp_settings amplifier_set{};
-        std::vector<fx_pedal_settings> effects_set{};
-        QString name;
+        session.connect();
+    }
 
-        ui->statusBar->showMessage(tr("Connecting..."));
-        this->repaint(); // this should not be needed!
+    void MainWindow::disconnectDevice()
+    {
+        session.disconnect();
+    }
 
-        try
+
+    void MainWindow::retryPendingChanges()
+    {
+        session.retryPendingChanges();
+    }
+
+
+    void MainWindow::reloadDevice()
+    {
+        session.reload();
+    }
+
+
+    void MainWindow::presentSnapshot(const app::SessionSnapshot& snapshot)
+    {
+        sessionSnapshot = snapshot;
+        updatePendingIndicator(snapshot);
+        updateDiagnostics(snapshot);
+
+        switch (snapshot.state)
         {
-            amp_ops = plug::com::connect();
-            const auto [signalChain, presets] = amp_ops->start_amp();
-            name = QString::fromStdString(signalChain.name());
-            amplifier_set = signalChain.amp();
-            effects_set = signalChain.effects();
-            presetNames = presets;
+            case app::ConnectionState::disconnected:
+                stateLoaded = false;
+                loadedSession = 0;
+                ui->statusBar->showMessage(tr("Disconnected"), 5000);
+                setWindowTitle(tr("PLUG"));
+                setAccessibleName(tr("Main window: NONE"));
+                ui->actionConnect->setEnabled(true);
+                ui->actionDisconnect->setEnabled(false);
+                ui->actionRetry->setEnabled(false);
+                ui->actionReload->setEnabled(false);
+                setEditingEnabled(false);
+                break;
+
+            case app::ConnectionState::connecting:
+                stateLoaded = false;
+                ui->statusBar->showMessage(tr("Connecting..."));
+                ui->actionConnect->setEnabled(false);
+                ui->actionDisconnect->setEnabled(true);
+                ui->actionRetry->setEnabled(false);
+                ui->actionReload->setEnabled(false);
+                setEditingEnabled(false);
+                break;
+
+            case app::ConnectionState::loading:
+                stateLoaded = false;
+                ui->statusBar->showMessage(tr("Loading device state..."));
+                ui->actionConnect->setEnabled(false);
+                ui->actionDisconnect->setEnabled(true);
+                ui->actionRetry->setEnabled(false);
+                ui->actionReload->setEnabled(false);
+                setEditingEnabled(false);
+                break;
+
+            case app::ConnectionState::ready:
+                applyReadySnapshot(snapshot);
+                ui->statusBar->showMessage(tr("Connected"), 3000);
+                ui->actionConnect->setEnabled(false);
+                ui->actionDisconnect->setEnabled(true);
+                ui->actionRetry->setEnabled(false);
+                ui->actionReload->setEnabled(true);
+                setEditingEnabled(true);
+                break;
+
+            case app::ConnectionState::applying:
+                ui->statusBar->showMessage(tr("Applying changes..."));
+                ui->actionConnect->setEnabled(false);
+                ui->actionDisconnect->setEnabled(true);
+                ui->actionRetry->setEnabled(false);
+                ui->actionReload->setEnabled(false);
+                setEditingEnabled(true);
+                break;
+
+            case app::ConnectionState::disconnecting:
+                ui->statusBar->showMessage(tr("Disconnecting..."));
+                ui->actionConnect->setEnabled(false);
+                ui->actionDisconnect->setEnabled(false);
+                ui->actionRetry->setEnabled(false);
+                ui->actionReload->setEnabled(false);
+                setEditingEnabled(false);
+                break;
+
+            case app::ConnectionState::error:
+            {
+                stateLoaded = false;
+                const QString errorMessage = snapshot.lastError.has_value() ? formatError(*snapshot.lastError) : tr("Unknown error");
+                ui->statusBar->showMessage(errorMessage, 5000);
+                ui->actionConnect->setEnabled(true);
+                ui->actionDisconnect->setEnabled(snapshot.session != 0);
+                ui->actionRetry->setEnabled(!snapshot.unappliedChanges.empty());
+                ui->actionReload->setEnabled(snapshot.session != 0 && snapshot.deviceState.has_value());
+                setEditingEnabled(false);
+                break;
+            }
         }
-        catch (const std::exception& ex)
+    }
+
+    void MainWindow::configureEffectWindows(const core::DeviceProfile& profile)
+    {
+        for (auto* shortcut : effectShortcuts)
         {
-            qWarning() << "ERROR: " << ex.what();
-            ui->statusBar->showMessage(QString(tr("Error: %1")).arg(ex.what()), 5000);
+            delete shortcut;
+        }
+        effectShortcuts.clear();
+        for (auto* effect : effectComponents)
+        {
+            delete effect;
+        }
+        effectComponents.clear();
+
+        const auto& slotDescriptors = profile.slotDescriptors;
+        const bool hasEffectCatalog = core::findChoiceCatalog(profile, "effects") != nullptr;
+        const std::size_t slotCount = hasEffectCatalog ? slotDescriptors.size() : 0;
+        for (std::size_t index = 0; index < slotCount && index < 8; ++index)
+        {
+            auto* effect = new Effect{this, FxSlot{slotNumber(slotDescriptors[index].id, index)}};
+            effect->setObjectName(QString("Effect%1").arg(QString::fromStdString(slotDescriptors[index].id)));
+            effect->configureProfile(profile);
+            effectComponents.push_back(effect);
+
+            auto* shortcut = new QShortcut(QKeySequence(Qt::CTRL | (Qt::Key_1 + static_cast<int>(index))), this, nullptr, nullptr, Qt::ApplicationShortcut);
+            connect(shortcut, &QShortcut::activated, this, [this, index]
+                    { showEffect(static_cast<std::uint8_t>(index)); });
+            effectShortcuts.push_back(shortcut);
+        }
+
+        const std::array buttons{
+            ui->EffectButton1,
+            ui->EffectButton2,
+            ui->EffectButton3,
+            ui->EffectButton4,
+            ui->FxEffectButton1,
+            ui->FxEffectButton2,
+            ui->FxEffectButton3,
+            ui->FxEffectButton4};
+        for (std::size_t index = 0; index < buttons.size(); ++index)
+        {
+            const bool available = index < slotCount;
+            buttons[index]->setVisible(available);
+            if (available)
+            {
+                const QString label = QString::fromStdString(slotDescriptors[index].label);
+                buttons[index]->setText(label);
+                buttons[index]->setAccessibleName(label);
+            }
+        }
+        ui->labelFxLoop->setVisible(slotCount > 4);
+    }
+
+
+    void MainWindow::applyReadySnapshot(const app::SessionSnapshot& snapshot)
+    {
+        if (!snapshot.profile.has_value() || !snapshot.deviceState.has_value())
+        {
+            return;
+        }
+        if (stateLoaded && snapshot.session == loadedSession)
+        {
+            if (snapshot.unappliedChanges.empty())
+            {
+                profileView->setState(*snapshot.deviceState);
+            }
             return;
         }
 
-        load->load_names(presetNames);
-        save->load_names(presetNames);
-        quickpres->load_names(presetNames);
+        applyingSnapshot = true;
+        amp->configureProfile(*snapshot.profile);
+        ui->Amplifier->setVisible(core::findChoiceCatalog(*snapshot.profile, "amps") != nullptr);
+        configureEffectWindows(*snapshot.profile);
+        amp->loadState(*snapshot.deviceState);
+        profileView->setProfile(*snapshot.profile);
+        profileView->setState(*snapshot.deviceState);
 
-        if (name.isEmpty() == true)
+        for (auto* component : effectComponents)
         {
-            setWindowTitle(QString(tr("PLUG: NONE")));
-            setAccessibleName(QString(tr("Main window: NONE")));
+            const auto slotId = component->getControlState().slotId;
+            component->loadControlState(effectStateForSlot(*snapshot.deviceState, slotId));
+        }
+
+        current_name = QString::fromStdString(plug::ui::presetName(*snapshot.deviceState));
+        const QString deviceName = QString::fromStdString(snapshot.profile->displayName);
+        if (current_name.isEmpty())
+        {
+            if (deviceName.isEmpty())
+            {
+                setWindowTitle(tr("PLUG: NONE"));
+                setAccessibleName(tr("Main window: NONE"));
+            }
+            else
+            {
+                setWindowTitle(tr("PLUG - %1").arg(deviceName));
+                setAccessibleName(QString(tr("Main window: %1")).arg(deviceName));
+            }
         }
         else
         {
-            const auto model = amp_ops->getDeviceModel();
-            setWindowTitle(QString(tr("PLUG - %1 %2: %3"))
-                               .arg(QString::fromStdString(model.name()))
-                               .arg(model.category() == DeviceModel::Category::MustangV2 ? "(v2)" : "")
-                               .arg(name));
-            setAccessibleName(QString(tr("Main window: %1")).arg(name));
+            setWindowTitle(tr("PLUG - %1: %2").arg(deviceName, current_name));
+            setAccessibleName(QString(tr("Main window: %1")).arg(current_name));
         }
 
-        current_name = name;
-
-        amp->setDeviceModel(amp_ops->getDeviceModel());
-        amp->load(amplifier_set);
-        if (settings.value("Settings/popupChangedWindows").toBool())
-        {
-            amp->show();
-        }
-
-        // Enable only those effects supported by the Mustang
-        const auto model = amp_ops->getDeviceModel();
-        std::for_each(effectComponents.cbegin(), effectComponents.cend(), [&model](const auto& effect)
-                      { effect->setDeviceModel(model); });
-
-        std::for_each(effects_set.cbegin(), effects_set.cend(), [this, &settings](const auto& effect)
-                      {
-            Effect* component = effectComponents.at(effect.slot.id());
-            component->load(effect);
-
-            if ((effect.effect_num != effects::EMPTY) && (settings.value("Settings/popupChangedWindows").toBool()))
-            {
-                component->show();
-            } });
-
-        // activate buttons
-        amp->enable_set_button(true);
-        std::for_each(effectComponents.cbegin(), effectComponents.cend(), [](const auto& effect)
-                      { effect->enable_set_button(true); });
-        ui->actionConnect->setDisabled(true);
-        ui->actionDisconnect->setDisabled(false);
-        ui->actionSave_to_amplifier->setDisabled(false);
-        ui->action_Load_from_amplifier->setDisabled(false);
-        ui->actionSave_effects->setDisabled(false);
-        ui->action_Library_view->setDisabled(false);
-        ui->statusBar->showMessage(tr("Connected"), 3000);
-
-        connected = true;
+        stateLoaded = true;
+        loadedSession = snapshot.session;
+        applyingSnapshot = false;
     }
 
-    void MainWindow::stop_amp()
+    void MainWindow::updatePendingIndicator(const app::SessionSnapshot& snapshot)
     {
-        save->delete_items();
-        load->delete_items();
-        quickpres->delete_items();
-
-        try
+        if (pendingIndicator == nullptr)
         {
-            amp_ops->stop_amp();
-
-            // deactivate buttons
-            amp->enable_set_button(false);
-            std::for_each(effectComponents.cbegin(), effectComponents.cend(), [](const auto& effect)
-                          { effect->enable_set_button(false); });
-            ui->actionConnect->setDisabled(false);
-            ui->actionDisconnect->setDisabled(true);
-            ui->actionSave_to_amplifier->setDisabled(true);
-            ui->action_Load_from_amplifier->setDisabled(true);
-            ui->actionSave_effects->setDisabled(true);
-            ui->action_Library_view->setDisabled(true);
-            setWindowTitle(QString(tr("PLUG")));
-            setAccessibleName(QString(tr("Main window: None")));
-            ui->statusBar->showMessage(tr("Disconnected"), 5000);
-
-            connected = false;
-        }
-        catch (const std::exception& ex)
-        {
-            qWarning() << "ERROR: " << ex.what();
-            ui->statusBar->showMessage(QString(tr("Error: %1")).arg(ex.what()), 5000);
             return;
         }
+
+        if (!snapshot.unappliedChanges.empty())
+        {
+            pendingIndicator->setText(tr("Pending changes: %1").arg(static_cast<int>(snapshot.unappliedChanges.size())));
+            pendingIndicator->setVisible(true);
+        }
+        else if (snapshot.state == app::ConnectionState::applying)
+        {
+            pendingIndicator->setText(tr("Applying..."));
+            pendingIndicator->setVisible(true);
+        }
+        else if (snapshot.state == app::ConnectionState::ready)
+        {
+            pendingIndicator->setText(tr("Applied"));
+            pendingIndicator->setVisible(true);
+        }
+        else
+        {
+            pendingIndicator->clear();
+            pendingIndicator->setVisible(false);
+        }
     }
 
-    // pass the message to the amp
+
+    void MainWindow::updateDiagnostics(const app::SessionSnapshot& snapshot)
+    {
+        if (diagnosticsIndicator == nullptr)
+        {
+            return;
+        }
+
+        if (snapshot.state == app::ConnectionState::disconnected || snapshot.state == app::ConnectionState::connecting || snapshot.state == app::ConnectionState::loading || snapshot.state == app::ConnectionState::disconnecting || !snapshot.deviceState.has_value() || snapshot.deviceState->diagnostics.empty())
+        {
+            diagnosticsIndicator->clear();
+            diagnosticsIndicator->setToolTip(QString{});
+            diagnosticsIndicator->setVisible(false);
+            return;
+        }
+
+        const auto& diagnostics = snapshot.deviceState->diagnostics;
+        diagnosticsIndicator->setText(tr("Skipped items: %1").arg(static_cast<int>(diagnostics.size())));
+        QStringList details;
+        for (const auto& diagnostic : diagnostics)
+        {
+            QString line = QString::fromStdString(diagnostic.code);
+            if (diagnostic.control.has_value())
+            {
+                line += QStringLiteral(" [%1]").arg(QString::fromStdString(*diagnostic.control));
+            }
+            if (!diagnostic.message.empty())
+            {
+                line += QStringLiteral(": %1").arg(QString::fromStdString(diagnostic.message));
+            }
+            details.append(line);
+        }
+        diagnosticsIndicator->setToolTip(details.join(QStringLiteral("\n")));
+        diagnosticsIndicator->setVisible(true);
+    }
+
+
+    void MainWindow::setEditingEnabled(bool enabled)
+    {
+        amp->enable_set_button(enabled);
+        if (profileView != nullptr)
+        {
+            profileView->setEnabled(enabled);
+        }
+        std::for_each(effectComponents.cbegin(), effectComponents.cend(), [enabled](const auto& effect)
+                      { effect->enable_set_button(enabled); });
+    }
+
+    void MainWindow::showUnavailable(const QString& message)
+    {
+        ui->statusBar->showMessage(message, 5000);
+    }
+
+    bool MainWindow::isConnected() const noexcept
+    {
+        return sessionSnapshot.state == app::ConnectionState::ready || sessionSnapshot.state == app::ConnectionState::applying;
+    }
+
+    void MainWindow::submitEffect(const EffectControlState& effect)
+    {
+        if (applyingSnapshot || !isConnected())
+        {
+            return;
+        }
+
+        const auto snapshot = session.snapshot();
+        if (!snapshot.profile.has_value() || !snapshot.deviceState.has_value())
+        {
+            return;
+        }
+
+        session.submitControlChanges(effectChangesForState(*snapshot.deviceState, effect));
+    }
+
+
+    // pass the message to the session
     void MainWindow::set_effect(fx_pedal_settings pedal)
     {
-        if (!connected)
-        {
-            return;
-        }
-
-        QSettings settings;
-
-        if (!settings.value("Settings/oneSetToSetThemAll").toBool())
-        {
-            try
-            {
-                amp_ops->set_effect(pedal);
-            }
-            catch (const std::exception& ex)
-            {
-                qWarning() << "ERROR: " << ex.what();
-                ui->statusBar->showMessage(QString(tr("Error: %1")).arg(ex.what()), 5000);
-                return;
-            }
-        }
-        amp->send_amp();
+        submitEffect(EffectControlState{std::to_string(pedal.slot.id()), plug::ui::effectChoice(pedal.effect_num), {pedal.knob1, pedal.knob2, pedal.knob3, pedal.knob4, pedal.knob5, pedal.knob6}, pedal.enabled});
     }
 
-    void MainWindow::set_amplifier(amp_settings amp_settings)
+
+    void MainWindow::submitAmpChanges(std::vector<core::ControlChange> changes)
     {
-        if (!connected)
+        if (applyingSnapshot || !isConnected())
         {
             return;
         }
 
-        QSettings settings;
-
-        try
+        const auto snapshot = session.snapshot();
+        if (!snapshot.profile.has_value() || !snapshot.deviceState.has_value())
         {
-            if (settings.value("Settings/oneSetToSetThemAll").toBool())
-            {
-                std::for_each(effectComponents.begin(), effectComponents.end(), [this](const auto& comp)
-                              {
-                    if (comp->get_changed())
-                    {
-                        amp_ops->set_effect(comp->getSettings());
-                    } });
-            }
-
-            amp_ops->set_amplifier(amp_settings);
-        }
-        catch (const std::exception& ex)
-        {
-            qWarning() << "ERROR: " << ex.what();
-            ui->statusBar->showMessage(QString(tr("Error: %1")).arg(ex.what()), 5000);
             return;
         }
+
+        session.submitControlChanges(std::move(changes));
+    }
+
+
+    void MainWindow::set_amplifier(amp_settings amplifier)
+    {
+        if (applyingSnapshot || !isConnected())
+        {
+            return;
+        }
+
+        const auto snapshot = session.snapshot();
+        if (!snapshot.profile.has_value() || !snapshot.deviceState.has_value())
+        {
+            return;
+        }
+
+        session.submitControlChanges(plug::ui::ampChanges(*snapshot.profile, amplifier));
     }
 
     void MainWindow::save_on_amp(char* name, int slot)
     {
-        if (connected == false)
-        {
-            return;
-        }
-
-        try
-        {
-            amp_ops->save_on_amp(name, static_cast<std::uint8_t>(slot));
-        }
-        catch (const std::exception& ex)
-        {
-            qWarning() << "ERROR: " << ex.what();
-            ui->statusBar->showMessage(QString(tr("Error: %1")).arg(ex.what()), 5000);
-            return;
-        }
-
-        if (name[0] == 0x00)
-        {
-            setWindowTitle(QString(tr("PLUG: NONE")));
-            setAccessibleName(QString(tr("Main window: NONE")));
-        }
-        else
-        {
-            setWindowTitle(QString(tr("PLUG: %1")).arg(name));
-            setAccessibleName(QString(tr("Main window: %1")).arg(name));
-        }
-
-        current_name = name;
-        presetNames[static_cast<std::size_t>(slot)] = current_name.toStdString();
+        static_cast<void>(name);
+        static_cast<void>(slot);
+        showUnavailable(tr("Saving to amplifier is not available."));
     }
 
     void MainWindow::load_from_amp(int slot)
     {
-        if (!connected)
-        {
-            return;
-        }
-
-        QSettings settings;
-        try
-        {
-            const auto signalChain = amp_ops->load_memory_bank(static_cast<std::uint8_t>(slot));
-            const QString bankName = QString::fromStdString(signalChain.name());
-
-
-            if (bankName.isEmpty())
-            {
-                setWindowTitle(QString(tr("PLUG: NONE")));
-                setAccessibleName(QString(tr("Main window: NONE")));
-            }
-            else
-            {
-                setWindowTitle(QString(tr("PLUG: %1")).arg(bankName));
-                setAccessibleName(QString(tr("Main window: %1")).arg(bankName));
-            }
-
-            current_name = bankName;
-
-            amp->load(signalChain.amp());
-            if (settings.value("Settings/popupChangedWindows").toBool())
-            {
-                amp->show();
-            }
-
-            const auto effects_set = signalChain.effects();
-            const bool shouldPopup = settings.value("Settings/popupChangedWindows").toBool();
-            std::for_each(effects_set.cbegin(), effects_set.cend(), [this, shouldPopup](const auto& effect)
-                          {
-                const auto component = effectComponents.at(effect.slot.id());
-
-                component->load(effect);
-                if ((effect.effect_num != effects::EMPTY) && shouldPopup)
-                {
-                    component->show();
-                } });
-        }
-        catch (const std::exception& ex)
-        {
-            qWarning() << "ERROR: " << ex.what();
-            ui->statusBar->showMessage(QString(tr("Error: %1")).arg(ex.what()), 5000);
-            return;
-        }
+        static_cast<void>(slot);
+        showUnavailable(tr("Loading from amplifier is not available."));
     }
 
     // activate buttons
     void MainWindow::enable_buttons()
     {
-        amp->enable_set_button(true);
-        std::for_each(effectComponents.cbegin(), effectComponents.cend(), [](const auto& effect)
-                      { effect->enable_set_button(true); });
-        ui->actionConnect->setDisabled(false);
-        ui->actionDisconnect->setDisabled(false);
-        ui->actionSave_to_amplifier->setDisabled(false);
-        ui->action_Load_from_amplifier->setDisabled(false);
-        ui->actionSave_effects->setDisabled(false);
-        ui->action_Library_view->setDisabled(false);
+        setEditingEnabled(isConnected());
     }
 
     void MainWindow::change_name(int slot, QString* name)
     {
-        load->change_name(slot, name);
-        quickpres->change_name(slot, name);
+        static_cast<void>(slot);
+        static_cast<void>(name);
     }
 
     void MainWindow::set_index(int value)
     {
-        save->change_index(value, current_name);
+        static_cast<void>(value);
     }
 
     void MainWindow::save_effects(int slot, char* name, int fx_num, bool mod, bool dly, bool rev)
     {
-        std::vector<fx_pedal_settings> effects(static_cast<std::size_t>(fx_num), {FxSlot{0}, effects::EMPTY, 0, 0, 0, 0, 0, 0, false});
-
-        if (fx_num == 1)
-        {
-            if (mod)
-            {
-                effects[0] = effectComponents[1]->getSettings();
-                set_effect(effects[0]);
-            }
-            else if (dly)
-            {
-                effects[0] = effectComponents[2]->getSettings();
-                set_effect(effects[0]);
-            }
-            else if (rev)
-            {
-                effects[0] = effectComponents[3]->getSettings();
-                set_effect(effects[0]);
-            }
-            else
-            {
-                // Empty
-            }
-        }
-        else
-        {
-            effects[0] = effectComponents[2]->getSettings();
-            set_effect(effects[0]);
-            effects[1] = effectComponents[3]->getSettings();
-            set_effect(effects[1]);
-        }
-
-        try
-        {
-            amp_ops->save_effects(static_cast<std::uint8_t>(slot), name, effects);
-        }
-        catch (const std::exception& ex)
-        {
-            qWarning() << "ERROR: " << ex.what();
-            ui->statusBar->showMessage(QString(tr("Error: %1")).arg(ex.what()), 5000);
-            return;
-        }
+        static_cast<void>(slot);
+        static_cast<void>(name);
+        static_cast<void>(fx_num);
+        static_cast<void>(mod);
+        static_cast<void>(dly);
+        static_cast<void>(rev);
+        showUnavailable(tr("Saving effects is not available."));
     }
 
     void MainWindow::loadfile(QString filename)
     {
-        QSettings settings;
-
-        if (filename.isEmpty())
-        {
-            filename = QFileDialog::getOpenFileName(this, tr("Open..."), settings.value("LoadFile/lastDirectory", QDir::homePath()).toString(), tr("FUSE files (*.fuse *.xml)"));
-        }
-
-        if (filename.isEmpty())
-        {
-            return;
-        }
-
-        settings.setValue("LoadFile/lastDirectory", QFileInfo(filename).absolutePath());
-        QFile file{filename, this};
-
-        if (file.exists())
-        {
-            if (!file.open(QFile::ReadOnly | QFile::Text))
-            {
-                QMessageBox::critical(this, tr("Error!"), tr("Could not open file"));
-                return;
-            }
-        }
-        else
-        {
-            QMessageBox::critical(this, tr("Error!"), tr("No such file"));
-            return;
-        }
-
-        LoadFromFile loader{&file};
-        const auto fileSettings = loader.loadfile();
-        file.close();
-
-        change_title(fileSettings.name);
-
-        amp->load(fileSettings.amp);
-        if (connected)
-        {
-            amp->send_amp();
-        }
-
-        const bool shouldPopup = settings.value("Settings/popupChangedWindows").toBool();
-
-        if (shouldPopup)
-        {
-            amp->show();
-        }
-
-        std::for_each(fileSettings.effects.cbegin(), fileSettings.effects.cend(), [this, shouldPopup](auto& effect)
-                      {
-            const auto& component = effectComponents.at(effect.slot.id());
-            component->load(effect);
-
-            if (connected)
-            {
-                component->send_fx();
-            }
-
-            if ((effect.effect_num != effects::EMPTY) && shouldPopup)
-            {
-                component->show();
-            } });
+        static_cast<void>(filename);
+        showUnavailable(tr("Loading from file is not available."));
     }
 
     void MainWindow::get_settings(amp_settings* amplifier_settings, std::vector<fx_pedal_settings>& fx_settings)
@@ -648,7 +792,11 @@ namespace plug
 
     void MainWindow::showEffect(std::uint8_t slot)
     {
-        auto comp = effectComponents.at(slot);
+        if (slot >= effectComponents.size())
+        {
+            return;
+        }
+        auto* comp = effectComponents.at(slot);
 
         if (!comp->isVisible())
         {
@@ -669,92 +817,57 @@ namespace plug
 
     void MainWindow::show_library()
     {
-        QSettings settings;
-        bool previous = settings.value("Settings/popupChangedWindows").toBool();
-
-        settings.setValue("Settings/popupChangedWindows", false);
-
-        Library library{presetNames, this};
-        std::for_each(effectComponents.cbegin(), effectComponents.cend(), [](const auto& comp)
-                      { comp->close(); });
-        amp->close();
-        this->close();
-        library.exec();
-
-        settings.setValue("Settings/popupChangedWindows", previous);
-        this->show();
+        showUnavailable(tr("Library view is not available."));
     }
 
     void MainWindow::update_firmware()
     {
-        QString filename;
-        QMessageBox::information(this, "Prepare", R"(Please power off the amplifier, then power it back on while holding down:<ul><li>The "Save" button (Mustang I and II)</li><li>The Data Wheel (Mustang III, IV and IV)</li></ul>After pressing "OK" choose firmware file and then update will begin.It will take about one minute. You will be notified when it's finished.)");
-
-        filename = QFileDialog::getOpenFileName(this, tr("Open..."), QDir::homePath(), tr("Mustang firmware (*.upd)"));
-        if (filename.isEmpty())
-        {
-            return;
-        }
-
-        if (connected)
-        {
-            this->stop_amp();
-        }
-
-        ui->statusBar->showMessage("Updating firmware. Please wait...");
-        ui->centralWidget->setDisabled(true);
-        ui->menuBar->setDisabled(true);
-        this->repaint();
-        const int ret = com::updateFirmware(filename.toLatin1().constData());
-        ui->centralWidget->setDisabled(false);
-        ui->menuBar->setDisabled(false);
-        ui->statusBar->showMessage("", 1);
-        if (ret == -100)
-        {
-            ui->statusBar->showMessage(tr("Error: Suitable device not found!"), 5000);
-            return;
-        }
-        if (ret != 0)
-        {
-            ui->statusBar->showMessage(QString(tr("Communication error: %1")).arg(ret), 5000);
-            return;
-        }
-        QMessageBox::information(this, "Update finished", R"(<b>Update finished</b><br>If "Exit" button is lit - update was succesful<br>If "Save" button is lit - update failed<br><br>Power off the amplifier and then back on to finish the process.)");
+        showUnavailable(tr("Firmware update is not available."));
     }
 
     void MainWindow::show_default_effects()
     {
-        DefaultEffects deffx{this};
-        deffx.exec();
+        showUnavailable(tr("Default effects are not available."));
     }
 
-    void MainWindow::empty_other(int value, Effect* caller)
+    void MainWindow::empty_other(const std::string& modelId, Effect* caller)
     {
-        const int fx_family = check_fx_family(static_cast<effects>(value));
-        fx_pedal_settings settings{FxSlot{0}, effects::EMPTY, 0, 0, 0, 0, 0, 0, false};
+        if (applyingSnapshot)
+        {
+            return;
+        }
 
-        std::for_each(effectComponents.cbegin(), effectComponents.cend(), [&caller, &settings, fx_family](const auto& comp)
-                      {
-            if (caller != comp)
+        const auto snapshot = session.snapshot();
+        if (!snapshot.profile.has_value())
+        {
+            return;
+        }
+        const auto* effects = core::findChoiceCatalog(*snapshot.profile, "effects");
+        const auto* selected = effects == nullptr ? nullptr : core::findChoice(*effects, modelId);
+        if (selected == nullptr || selected->group.empty())
+        {
+            return;
+        }
+
+        for (auto* component : effectComponents)
+        {
+            if (component == caller)
             {
-                settings = comp->getSettings();
-
-                if (check_fx_family(settings.effect_num) == fx_family)
-                {
-                    comp->choose_fx(0);
-                    comp->send_fx();
-                }
-            } });
+                continue;
+            }
+            const auto state = component->getControlState();
+            const auto* other = core::findChoice(*effects, state.modelId);
+            if (other != nullptr && other->group == selected->group)
+            {
+                component->choose_fx(0);
+                component->send_fx();
+            }
+        }
     }
 
     void MainWindow::loadPreset(std::size_t number)
     {
-        QSettings settings;
-
-        if (const auto key = QString{"DefaultPresets/Preset%1"}.arg(number); settings.contains(key))
-        {
-            load_from_amp(settings.value(key).toInt());
-        }
+        static_cast<void>(number);
     }
 
 }

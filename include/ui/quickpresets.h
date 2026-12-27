@@ -22,7 +22,6 @@
 #pragma once
 
 #include <QDialog>
-#include <QSettings>
 #include <memory>
 
 namespace Ui

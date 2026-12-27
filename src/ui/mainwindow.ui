@@ -270,17 +270,6 @@
     <property name="title">
      <string>&amp;File</string>
     </property>
-    <addaction name="actionL_oad_from_file"/>
-    <addaction name="actionS_ave_to_file"/>
-    <addaction name="separator"/>
-    <addaction name="action_Load_from_amplifier"/>
-    <addaction name="actionSave_to_amplifier"/>
-    <addaction name="separator"/>
-    <addaction name="actionSave_effects"/>
-    <addaction name="action_Library_view"/>
-    <addaction name="separator"/>
-    <addaction name="action_Update_firmware"/>
-    <addaction name="separator"/>
     <addaction name="actionExit"/>
    </widget>
    <widget class="QMenu" name="menuHelp">
@@ -307,24 +296,12 @@
     </property>
     <addaction name="actionConnect"/>
     <addaction name="actionDisconnect"/>
-   </widget>
-   <widget class="QMenu" name="menuSettings">
-    <property name="accessibleName">
-     <string>Settings menu</string>
-    </property>
-    <property name="accessibleDescription">
-     <string>Menu holding different settings</string>
-    </property>
-    <property name="title">
-     <string>&amp;Settings</string>
-    </property>
-    <addaction name="action_Quick_presets"/>
-    <addaction name="action_Default_effects"/>
-    <addaction name="action_Options"/>
+    <addaction name="separator"/>
+    <addaction name="actionRetry"/>
+    <addaction name="actionReload"/>
    </widget>
    <addaction name="menuFile"/>
    <addaction name="menuConnection"/>
-   <addaction name="menuSettings"/>
    <addaction name="menuHelp"/>
   </widget>
   <widget class="QStatusBar" name="statusBar">
@@ -362,127 +339,25 @@
     <string>&amp;Disconnect</string>
    </property>
   </action>
+  <action name="actionRetry">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>&amp;Retry pending changes</string>
+   </property>
+  </action>
+  <action name="actionReload">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Reload from &amp;device</string>
+   </property>
+  </action>
   <action name="actionAbout">
    <property name="text">
     <string>&amp;About</string>
-   </property>
-  </action>
-  <action name="actionSave_to_amplifier">
-   <property name="enabled">
-    <bool>false</bool>
-   </property>
-   <property name="text">
-    <string>&amp;Save to amplifier</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+S</string>
-   </property>
-   <property name="shortcutContext">
-    <enum>Qt::ApplicationShortcut</enum>
-   </property>
-  </action>
-  <action name="action_Load_from_amplifier">
-   <property name="enabled">
-    <bool>false</bool>
-   </property>
-   <property name="text">
-    <string>&amp;Load from amplifier</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+L</string>
-   </property>
-   <property name="shortcutContext">
-    <enum>Qt::ApplicationShortcut</enum>
-   </property>
-  </action>
-  <action name="actionSave_effects">
-   <property name="enabled">
-    <bool>false</bool>
-   </property>
-   <property name="text">
-    <string>Save &amp;effects</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+E</string>
-   </property>
-   <property name="shortcutContext">
-    <enum>Qt::ApplicationShortcut</enum>
-   </property>
-  </action>
-  <action name="actionCheck_for_Updates">
-   <property name="text">
-    <string>Check for &amp;Updates</string>
-   </property>
-  </action>
-  <action name="action_Options">
-   <property name="text">
-    <string>&amp;Options</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+O</string>
-   </property>
-  </action>
-  <action name="actionL_oad_from_file">
-   <property name="text">
-    <string>L&amp;oad from file</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+Shift+L</string>
-   </property>
-   <property name="shortcutContext">
-    <enum>Qt::ApplicationShortcut</enum>
-   </property>
-  </action>
-  <action name="actionS_ave_to_file">
-   <property name="text">
-    <string>S&amp;ave to file</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+Shift+S</string>
-   </property>
-  </action>
-  <action name="action_Library_view">
-   <property name="enabled">
-    <bool>false</bool>
-   </property>
-   <property name="text">
-    <string>&amp;Library view</string>
-   </property>
-   <property name="shortcut">
-    <string>Shift+L</string>
-   </property>
-   <property name="shortcutContext">
-    <enum>Qt::ApplicationShortcut</enum>
-   </property>
-  </action>
-  <action name="action_Update_firmware">
-   <property name="enabled">
-    <bool>false</bool>
-   </property>
-   <property name="text">
-    <string>&amp;Update firmware</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+U</string>
-   </property>
-  </action>
-  <action name="action_Default_effects">
-   <property name="text">
-    <string>&amp;Default effects</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+D</string>
-   </property>
-   <property name="shortcutContext">
-    <enum>Qt::ApplicationShortcut</enum>
-   </property>
-  </action>
-  <action name="action_Quick_presets">
-   <property name="text">
-    <string>Quick &amp;presets</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+P</string>
    </property>
   </action>
  </widget>

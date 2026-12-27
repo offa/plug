@@ -51,8 +51,19 @@ namespace plug::com::usb
     {
     }
 
+    Device::~Device()
+    {
+        close();
+    }
+
     void Device::open()
     {
+        open(0);
+    }
+
+    void Device::open(std::uint8_t interfaceNumber)
+    {
+        interfaceNumber_ = interfaceNumber;
         libusb_device_handle* h{nullptr};
 
         if (const int result = libusb_open(device_.get(), &h); result != LIBUSB_SUCCESS)
@@ -66,7 +77,7 @@ namespace plug::com::usb
             throw UsbException{result};
         }
 
-        if (const int result = libusb_claim_interface(handle_.get(), 0); result != LIBUSB_SUCCESS)
+        if (const int result = libusb_claim_interface(handle_.get(), interfaceNumber_); result != LIBUSB_SUCCESS)
         {
             throw UsbException{result};
         }
@@ -74,7 +85,12 @@ namespace plug::com::usb
 
     void Device::close()
     {
-        handle_ = nullptr;
+        if (handle_ == nullptr)
+        {
+            return;
+        }
+        libusb_release_interface(handle_.get(), interfaceNumber_);
+        libusb_close(handle_.release());
     }
 
     bool Device::isOpen() const noexcept
@@ -106,9 +122,14 @@ namespace plug::com::usb
 
     std::size_t Device::write(std::uint8_t endpoint, std::uint8_t* data, std::size_t dataSize)
     {
+        return write(endpoint, data, dataSize, usbTimeout);
+    }
+
+    std::size_t Device::write(std::uint8_t endpoint, std::uint8_t* data, std::size_t dataSize, std::chrono::milliseconds timeout)
+    {
         int transfered{0};
 
-        if (const auto result = libusb_interrupt_transfer(handle_.get(), endpoint, data, dataSize, &transfered, usbTimeout.count()); result != LIBUSB_SUCCESS)
+        if (const auto result = libusb_interrupt_transfer(handle_.get(), endpoint, data, dataSize, &transfered, static_cast<unsigned int>(timeout.count())); result != LIBUSB_SUCCESS)
         {
             throw UsbException{result};
         }
@@ -120,7 +141,20 @@ namespace plug::com::usb
         std::vector<std::uint8_t> buffer(dataSize);
         int transfered{0};
 
-        if (const auto result = libusb_interrupt_transfer(handle_.get(), endpoint, buffer.data(), dataSize, &transfered, usbTimeout.count()); (result != LIBUSB_SUCCESS) && (result != LIBUSB_ERROR_TIMEOUT))
+        if (const auto result = libusb_interrupt_transfer(handle_.get(), endpoint, buffer.data(), dataSize, &transfered, static_cast<unsigned int>(usbTimeout.count())); (result != LIBUSB_SUCCESS) && (result != LIBUSB_ERROR_TIMEOUT))
+        {
+            throw UsbException{result};
+        }
+        buffer.resize(transfered);
+        return buffer;
+    }
+
+    std::vector<std::uint8_t> Device::receive(std::uint8_t endpoint, std::size_t dataSize, std::chrono::milliseconds timeout)
+    {
+        std::vector<std::uint8_t> buffer(dataSize);
+        int transfered{0};
+
+        if (const auto result = libusb_interrupt_transfer(handle_.get(), endpoint, buffer.data(), dataSize, &transfered, static_cast<unsigned int>(timeout.count())); result != LIBUSB_SUCCESS)
         {
             throw UsbException{result};
         }

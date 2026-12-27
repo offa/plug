@@ -20,6 +20,7 @@
  */
 
 #include "com/UsbContext.h"
+#include "composition/ApplicationRuntime.h"
 #include "ui/mainwindow.h"
 #include "Version.h"
 #include <QApplication>
@@ -32,8 +33,8 @@ int main(int argc, char* argv[])
     QCoreApplication::setApplicationVersion(QString::fromStdString(plug::version()));
 
     plug::com::usb::Context context{};
-
-    plug::MainWindow window;
+    plug::composition::ApplicationRuntime runtime{};
+    plug::MainWindow window{runtime.session()};
     window.show();
 
     return app.exec();

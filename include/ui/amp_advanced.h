@@ -21,9 +21,10 @@
 
 #pragma once
 
+#include "core/Profile.h"
 #include <QDialog>
-#include <QSettings>
 #include <memory>
+#include <string>
 
 namespace Ui
 {
@@ -44,6 +45,10 @@ namespace plug
 
         Amp_Advanced& operator=(const Amp_Advanced&) = delete;
 
+        void configureProfile(const core::DeviceProfile& profile);
+        void selectCabinet(const std::string& choiceId);
+        [[nodiscard]] std::string cabinetChoice(int index) const;
+
     public slots:
         void change_cabinet(int);
         void change_noise_gate(int);
@@ -62,5 +67,6 @@ namespace plug
 
     private:
         const std::unique_ptr<Ui::Amp_Advanced> ui;
+        int customNoiseGateIndex{5};
     };
 }

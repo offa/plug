@@ -93,7 +93,14 @@ namespace plug::com::usb
     {
     }
 
+    Device::~Device() = default;
+
     void Device::open()
+    {
+        plug::test::mock::usbDeviceMock->open();
+    }
+
+    void Device::open([[maybe_unused]] std::uint8_t interfaceNumber)
     {
         plug::test::mock::usbDeviceMock->open();
     }
@@ -128,7 +135,17 @@ namespace plug::com::usb
         return plug::test::mock::usbDeviceMock->write(endpoint, data, dataSize);
     }
 
+    std::size_t Device::write(std::uint8_t endpoint, std::uint8_t* data, std::size_t dataSize, [[maybe_unused]] std::chrono::milliseconds timeout)
+    {
+        return plug::test::mock::usbDeviceMock->write(endpoint, data, dataSize);
+    }
+
     std::vector<std::uint8_t> Device::receive(std::uint8_t endpoint, std::size_t dataSize)
+    {
+        return plug::test::mock::usbDeviceMock->receive(endpoint, dataSize);
+    }
+
+    std::vector<std::uint8_t> Device::receive(std::uint8_t endpoint, std::size_t dataSize, [[maybe_unused]] std::chrono::milliseconds timeout)
     {
         return plug::test::mock::usbDeviceMock->receive(endpoint, dataSize);
     }

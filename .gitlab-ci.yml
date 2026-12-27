@@ -1,5 +1,6 @@
 variables:
   GTEST_COLOR: "yes"
+  QT_QPA_PLATFORM: "offscreen"
 
 
 build:

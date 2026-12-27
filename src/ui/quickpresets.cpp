@@ -58,7 +58,6 @@ namespace plug
 
     void QuickPresets::load_names(const std::vector<std::string>& names)
     {
-        QSettings settings;
         const QString fmt = QStringLiteral("[%1] %2");
         std::size_t i = 0;
 
@@ -89,28 +88,16 @@ namespace plug
         ui->comboBox_9->addItem(tr("[Empty]"));
         ui->comboBox_10->addItem(tr("[Empty]"));
 
-        auto setCurrentIndexOrPreset = [&settings](QComboBox& cb, int presetIndex, std::size_t index)
-        {
-            if (const QString key = QStringLiteral("DefaultPresets/Preset%1").arg(presetIndex); settings.contains(key))
-            {
-                cb.setCurrentIndex(settings.value(key).toInt());
-            }
-            else
-            {
-                cb.setCurrentIndex(index);
-            }
-        };
-
-        setCurrentIndexOrPreset(*ui->comboBox, 0, i);
-        setCurrentIndexOrPreset(*ui->comboBox_2, 1, i);
-        setCurrentIndexOrPreset(*ui->comboBox_3, 2, i);
-        setCurrentIndexOrPreset(*ui->comboBox_4, 3, i);
-        setCurrentIndexOrPreset(*ui->comboBox_5, 4, i);
-        setCurrentIndexOrPreset(*ui->comboBox_6, 5, i);
-        setCurrentIndexOrPreset(*ui->comboBox_7, 6, i);
-        setCurrentIndexOrPreset(*ui->comboBox_8, 7, i);
-        setCurrentIndexOrPreset(*ui->comboBox_9, 8, i);
-        setCurrentIndexOrPreset(*ui->comboBox_10, 9, i);
+        ui->comboBox->setCurrentIndex(static_cast<int>(i));
+        ui->comboBox_2->setCurrentIndex(static_cast<int>(i));
+        ui->comboBox_3->setCurrentIndex(static_cast<int>(i));
+        ui->comboBox_4->setCurrentIndex(static_cast<int>(i));
+        ui->comboBox_5->setCurrentIndex(static_cast<int>(i));
+        ui->comboBox_6->setCurrentIndex(static_cast<int>(i));
+        ui->comboBox_7->setCurrentIndex(static_cast<int>(i));
+        ui->comboBox_8->setCurrentIndex(static_cast<int>(i));
+        ui->comboBox_9->setCurrentIndex(static_cast<int>(i));
+        ui->comboBox_10->setCurrentIndex(static_cast<int>(i));
     }
 
     void QuickPresets::delete_items()
@@ -159,17 +146,8 @@ namespace plug
 
     void QuickPresets::setDefaultPreset(int index, int slot)
     {
-        QSettings settings;
-        const QString key = QStringLiteral("DefaultPresets/Preset%1").arg(index);
-
-        if (slot == 24 || slot == 100)
-        {
-            settings.remove(key);
-        }
-        else
-        {
-            settings.setValue(key, slot);
-        }
+        static_cast<void>(index);
+        static_cast<void>(slot);
     }
 }
 

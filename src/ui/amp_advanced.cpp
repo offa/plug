@@ -21,19 +21,43 @@
 
 #include "ui/amp_advanced.h"
 #include "ui_amp_advanced.h"
+#include <QComboBox>
+#include <QLabel>
+#include <QDial>
+#include <QSpinBox>
+#include <QVariant>
+#include <cstddef>
 
 namespace plug
 {
+    namespace
+    {
+        void applyNumericControl(const core::DeviceProfile& profile, const char* key, QDial* dial, QSpinBox* spinBox, QLabel* label)
+        {
+            const auto* control = core::findControl(profile, key);
+            if (control == nullptr)
+            {
+                return;
+            }
+            if (label != nullptr)
+            {
+                label->setText(QString::fromStdString(control->label));
+            }
+            if (control->range.has_value())
+            {
+                dial->setMaximum(control->range->maximum);
+                dial->setMinimum(control->range->minimum);
+                spinBox->setMaximum(control->range->maximum);
+                spinBox->setMinimum(control->range->minimum);
+            }
+        }
+    }
 
     Amp_Advanced::Amp_Advanced(QWidget* parent)
         : QDialog(parent),
           ui(std::make_unique<Ui::Amp_Advanced>())
     {
         ui->setupUi(this);
-
-        // load window size
-        QSettings settings;
-        restoreGeometry(settings.value("Windows/amplifierAdvancedWindowGeometry").toByteArray());
 
         connect(ui->comboBox, SIGNAL(currentIndexChanged(int)), parent, SLOT(set_cabinet(int)));
         connect(ui->comboBox_2, SIGNAL(currentIndexChanged(int)), parent, SLOT(set_noise_gate(int)));
@@ -49,10 +73,77 @@ namespace plug
         connect(ui->checkBox, SIGNAL(toggled(bool)), parent, SLOT(set_brightness(bool)));
     }
 
-    Amp_Advanced::~Amp_Advanced()
+    Amp_Advanced::~Amp_Advanced() = default;
+
+    void Amp_Advanced::configureProfile(const core::DeviceProfile& profile)
     {
-        QSettings settings;
-        settings.setValue("Windows/amplifierAdvancedWindowGeometry", saveGeometry());
+        ui->comboBox->blockSignals(true);
+        ui->comboBox->clear();
+        if (const auto* cabinets = core::findChoiceCatalog(profile, "cabinets"); cabinets != nullptr)
+        {
+            for (const auto& choice : cabinets->choices)
+            {
+                ui->comboBox->addItem(QString::fromStdString(choice.label), QString::fromStdString(choice.id));
+            }
+        }
+        ui->comboBox->setCurrentIndex(-1);
+        ui->comboBox->blockSignals(false);
+
+        ui->comboBox_2->blockSignals(true);
+        ui->comboBox_2->clear();
+        customNoiseGateIndex = -1;
+        if (const auto* noiseGate = core::findControl(profile, "amp.noiseGate"); noiseGate != nullptr)
+        {
+            for (std::size_t index = 0; index < noiseGate->valueLabels.size(); ++index)
+            {
+                const auto& label = noiseGate->valueLabels[index];
+                ui->comboBox_2->addItem(QString::fromStdString(label), static_cast<int>(index));
+                if (label == "Custom")
+                {
+                    customNoiseGateIndex = static_cast<int>(index);
+                }
+            }
+            if (ui->comboBox_2->count() == 0 && noiseGate->range.has_value())
+            {
+                for (int value = noiseGate->range->minimum; value <= noiseGate->range->maximum; ++value)
+                {
+                    ui->comboBox_2->addItem(QString::number(value), value);
+                }
+            }
+        }
+        ui->comboBox_2->setCurrentIndex(-1);
+        ui->comboBox_2->blockSignals(false);
+
+        applyNumericControl(profile, "amp.masterVolume", ui->dial, ui->spinBox, ui->label_3);
+        applyNumericControl(profile, "amp.gain2", ui->dial_2, ui->spinBox_2, ui->label_4);
+        applyNumericControl(profile, "amp.presence", ui->dial_3, ui->spinBox_3, ui->label_5);
+        applyNumericControl(profile, "amp.depth", ui->dial_4, ui->spinBox_4, ui->label_6);
+        applyNumericControl(profile, "amp.threshold", ui->dial_5, ui->spinBox_5, ui->label_7);
+        applyNumericControl(profile, "amp.bias", ui->dial_6, ui->spinBox_6, ui->label_8);
+        applyNumericControl(profile, "amp.sag", ui->dial_7, ui->spinBox_7, ui->label_9);
+        applyNumericControl(profile, "amp.usbGain", ui->dial_8, ui->spinBox_8, ui->label_10);
+
+        if (const auto* noiseGate = core::findControl(profile, "amp.noiseGate"); noiseGate != nullptr)
+        {
+            ui->label_2->setText(QString::fromStdString(noiseGate->label));
+        }
+    }
+
+    void Amp_Advanced::selectCabinet(const std::string& choiceId)
+    {
+        ui->comboBox->blockSignals(true);
+        const int index = ui->comboBox->findData(QString::fromStdString(choiceId));
+        ui->comboBox->setCurrentIndex(index >= 0 ? index : -1);
+        ui->comboBox->blockSignals(false);
+    }
+
+    std::string Amp_Advanced::cabinetChoice(int index) const
+    {
+        if (index < 0 || index >= ui->comboBox->count())
+        {
+            return {};
+        }
+        return ui->comboBox->itemData(index).toString().toStdString();
     }
 
     void Amp_Advanced::change_cabinet(int value)
@@ -67,7 +158,7 @@ namespace plug
 
     void Amp_Advanced::activate_custom_ng(int value)
     {
-        const bool disabled = (value != 5);
+        const bool disabled = (value != customNoiseGateIndex);
         ui->dial_5->setDisabled(disabled);
         ui->spinBox_5->setDisabled(disabled);
         ui->dial_4->setDisabled(disabled);

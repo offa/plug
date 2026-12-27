@@ -21,46 +21,100 @@
 
 #include "ui/amplifier.h"
 #include "ui/mainwindow.h"
+#include "ui/SessionStateAdapter.h"
 #include "ui_amplifier.h"
 #include "ui/amp_advanced.h"
-#include <QSettings>
+#include <QVariant>
 #include <QShortcut>
+#include <QComboBox>
+#include <QLabel>
+#include <QDial>
+#include <QSpinBox>
+#include <algorithm>
+#include <string_view>
+#include <utility>
 
 namespace plug
 {
     namespace
     {
-        const std::map<amps, std::string> ampNames{
-            {amps::FENDER_57_DELUXE, "Fender '57 Deluxe"},
-            {amps::FENDER_59_BASSMAN, "Fender '59 Bassman"},
-            {amps::FENDER_57_CHAMP, "Fender '57 Champ"},
-            {amps::FENDER_65_DELUXE_REVERB, "Fender '65 Deluxe Reverb"},
-            {amps::FENDER_65_PRINCETON, "Fender '65 Princeton"},
-            {amps::FENDER_65_TWIN_REVERB, "Fender '65 Twin Reverb"},
-            {amps::FENDER_SUPER_SONIC, "Fender Super-Sonic"},
-            {amps::BRITISH_60S, "British 60's"},
-            {amps::BRITISH_70S, "British 70's"},
-            {amps::BRITISH_80S, "British 80's"},
-            {amps::AMERICAN_90S, "American 90's"},
-            {amps::METAL_2000, "Metal 2000"},
-            {amps::STUDIO_PREAMP, "Studio Preamp"},
-            {amps::FENDER_57_TWIN, "Fender '57 Twin"},
-            {amps::FENDER_60_THRIFT, "Fender '60s Thrift"},
-            {amps::BRITISH_COLOUR, "British Colour"},
-            {amps::BRITISH_WATTS, "British Watts"}};
+        void applyBasicControl(const core::DeviceProfile& profile, std::string_view key, QDial* dial, QSpinBox* spinBox, QLabel* label)
+        {
+            const auto* control = core::findControl(profile, key);
+            if (control == nullptr)
+            {
+                return;
+            }
+            if (label != nullptr)
+            {
+                label->setText(QString::fromStdString(control->label));
+            }
+            if (control->range.has_value())
+            {
+                dial->setMaximum(control->range->maximum);
+                dial->setMinimum(control->range->minimum);
+                spinBox->setMaximum(control->range->maximum);
+                spinBox->setMinimum(control->range->minimum);
+            }
+        }
+
+
+        int integerControl(const core::DeviceState& state, std::string_view key, int fallback = 0)
+        {
+            const auto* control = core::findControl(state, key);
+            if (control == nullptr)
+            {
+                return fallback;
+            }
+            if (const auto* value = std::get_if<core::IntegerValue>(&control->value))
+            {
+                return value->value;
+            }
+            return fallback;
+        }
+
+
+        bool booleanControl(const core::DeviceState& state, std::string_view key, bool fallback = false)
+        {
+            const auto* control = core::findControl(state, key);
+            if (control == nullptr)
+            {
+                return fallback;
+            }
+            if (const auto* value = std::get_if<core::BooleanValue>(&control->value))
+            {
+                return value->value;
+            }
+            return fallback;
+        }
+
+
+        std::string choiceControl(const core::DeviceState& state, std::string_view key)
+        {
+            const auto* control = core::findControl(state, key);
+            if (control == nullptr)
+            {
+                return {};
+            }
+            if (const auto* value = std::get_if<core::ChoiceValue>(&control->value))
+            {
+                return value->choice;
+            }
+            return {};
+        }
     }
 
     Amplifier::Amplifier(QWidget* parent)
         : QMainWindow(parent),
           ui(std::make_unique<Ui::Amplifier>()),
           advanced(std::make_unique<Amp_Advanced>(this)),
-          amp_num(amps::FENDER_57_DELUXE),
+          amp_choice(),
+          cabinet_choice(),
           gain(0),
           volume(0),
           treble(0),
           middle(0),
           bass(0),
-          cabinet(cabinets::OFF),
           noise_gate(0),
           presence(128),
           gain2(128),
@@ -74,10 +128,6 @@ namespace plug
           brightness(false)
     {
         ui->setupUi(this);
-
-        // load window size
-        QSettings settings;
-        restoreGeometry(settings.value("Windows/amplifierWindowGeometry").toByteArray());
 
         connect(ui->advancedButton, &QPushButton::clicked, advanced.get(), &Amp_Advanced::open);
         choose_amp(0);
@@ -94,242 +144,350 @@ namespace plug
         connect(closeShortcut, &QShortcut::activated, this, &QWidget::close);
     }
 
-    Amplifier::~Amplifier()
+    Amplifier::~Amplifier() = default;
+
+    void Amplifier::configureProfile(const core::DeviceProfile& profileValue)
     {
-        QSettings settings;
-        settings.setValue("Windows/amplifierWindowGeometry", saveGeometry());
+        profile = profileValue;
+
+        ui->comboBox->blockSignals(true);
+        ui->comboBox->clear();
+        if (const auto* amps = core::findChoiceCatalog(profile, "amps"); amps != nullptr)
+        {
+            for (const auto& choice : amps->choices)
+            {
+                ui->comboBox->addItem(QString::fromStdString(choice.label), QString::fromStdString(choice.id));
+            }
+        }
+        ui->comboBox->setCurrentIndex(-1);
+        ui->comboBox->blockSignals(false);
+
+        advanced->configureProfile(profile);
+
+        applyBasicControl(profile, "amp.gain", ui->dial, ui->spinBox, ui->label);
+        applyBasicControl(profile, "amp.volume", ui->dial_2, ui->spinBox_2, ui->label_2);
+        applyBasicControl(profile, "amp.treble", ui->dial_3, ui->spinBox_3, ui->label_3);
+        applyBasicControl(profile, "amp.middle", ui->dial_4, ui->spinBox_4, ui->label_4);
+        applyBasicControl(profile, "amp.bass", ui->dial_5, ui->spinBox_5, ui->label_5);
+
+        amp_choice.clear();
+        cabinet_choice.clear();
     }
 
-    void Amplifier::setDeviceModel(DeviceModel model)
+    void Amplifier::loadState(const core::DeviceState& state)
     {
-        std::for_each(ampNames.cbegin(), ampNames.cend(), [this, model](const auto& item)
-                      {
-                if (!isV2Amp(item.first) || (isV2Amp(item.first) && model.category() == DeviceModel::Category::MustangV2)){
-                ui->comboBox->addItem(QString::fromStdString(item.second));} });
+        suppressNotifications = true;
+        changed = true;
+
+        amp_choice = choiceControl(state, "amp.model");
+        const int comboIndex = ui->comboBox->findData(QString::fromStdString(amp_choice));
+        ui->comboBox->blockSignals(true);
+        ui->comboBox->setCurrentIndex(comboIndex >= 0 ? comboIndex : 0);
+        ui->comboBox->blockSignals(false);
+        if (ui->comboBox->currentIndex() >= 0)
+        {
+            amp_choice = ui->comboBox->itemData(ui->comboBox->currentIndex()).toString().toStdString();
+        }
+
+        gain = static_cast<unsigned char>(integerControl(state, "amp.gain"));
+        volume = static_cast<unsigned char>(integerControl(state, "amp.volume"));
+        treble = static_cast<unsigned char>(integerControl(state, "amp.treble"));
+        middle = static_cast<unsigned char>(integerControl(state, "amp.middle"));
+        bass = static_cast<unsigned char>(integerControl(state, "amp.bass"));
+        ui->dial->setValue(gain);
+        ui->dial_2->setValue(volume);
+        ui->dial_3->setValue(treble);
+        ui->dial_4->setValue(middle);
+        ui->dial_5->setValue(bass);
+
+        cabinet_choice = choiceControl(state, "amp.cabinet");
+        advanced->selectCabinet(cabinet_choice);
+        advanced->change_noise_gate(integerControl(state, "amp.noiseGate"));
+        advanced->set_master_vol(integerControl(state, "amp.masterVolume"));
+        advanced->set_gain2(integerControl(state, "amp.gain2"));
+        advanced->set_presence(integerControl(state, "amp.presence"));
+        advanced->set_depth(integerControl(state, "amp.depth"));
+        advanced->set_threshold(integerControl(state, "amp.threshold"));
+        advanced->set_bias(integerControl(state, "amp.bias"));
+        advanced->set_sag(integerControl(state, "amp.sag"));
+        advanced->set_brightness(booleanControl(state, "amp.brightness"));
+        advanced->set_usb_gain(integerControl(state, "amp.usbGain"));
+        noise_gate = static_cast<unsigned char>(integerControl(state, "amp.noiseGate"));
+        master_vol = static_cast<unsigned char>(integerControl(state, "amp.masterVolume"));
+        gain2 = static_cast<unsigned char>(integerControl(state, "amp.gain2"));
+        presence = static_cast<unsigned char>(integerControl(state, "amp.presence"));
+        depth = static_cast<unsigned char>(integerControl(state, "amp.depth"));
+        threshold = static_cast<unsigned char>(integerControl(state, "amp.threshold"));
+        bias = static_cast<unsigned char>(integerControl(state, "amp.bias"));
+        sag = static_cast<unsigned char>(integerControl(state, "amp.sag"));
+        brightness = booleanControl(state, "amp.brightness");
+        usb_gain = static_cast<unsigned char>(integerControl(state, "amp.usbGain"));
+
+        const auto* amps = core::findChoiceCatalog(profile, "amps");
+        const auto* selected = amps == nullptr ? nullptr : core::findChoice(*amps, amp_choice);
+        const QString title = selected == nullptr ? tr("Amplifier") : tr("Amplifier: %1").arg(QString::fromStdString(selected->label));
+        setWindowTitle(title);
+        setAccessibleName(title);
+        changed = false;
+        suppressNotifications = false;
+    }
+
+    std::vector<core::ControlChange> Amplifier::currentChanges() const
+    {
+        return {
+            core::ControlChange{"amp.model", core::ChoiceValue{amp_choice}},
+            core::ControlChange{"amp.gain", core::IntegerValue{gain}},
+            core::ControlChange{"amp.volume", core::IntegerValue{volume}},
+            core::ControlChange{"amp.treble", core::IntegerValue{treble}},
+            core::ControlChange{"amp.middle", core::IntegerValue{middle}},
+            core::ControlChange{"amp.bass", core::IntegerValue{bass}},
+            core::ControlChange{"amp.cabinet", core::ChoiceValue{cabinet_choice}},
+            core::ControlChange{"amp.noiseGate", core::IntegerValue{noise_gate}},
+            core::ControlChange{"amp.masterVolume", core::IntegerValue{master_vol}},
+            core::ControlChange{"amp.gain2", core::IntegerValue{gain2}},
+            core::ControlChange{"amp.presence", core::IntegerValue{presence}},
+            core::ControlChange{"amp.threshold", core::IntegerValue{threshold}},
+            core::ControlChange{"amp.depth", core::IntegerValue{depth}},
+            core::ControlChange{"amp.bias", core::IntegerValue{bias}},
+            core::ControlChange{"amp.sag", core::IntegerValue{sag}},
+            core::ControlChange{"amp.brightness", core::BooleanValue{brightness}},
+            core::ControlChange{"amp.usbGain", core::IntegerValue{usb_gain}},
+        };
+    }
+
+    void Amplifier::publishChanges(std::vector<core::ControlChange> changes)
+    {
+        if (suppressNotifications || changes.empty())
+        {
+            return;
+        }
+        if (auto* window = dynamic_cast<MainWindow*>(parent()); window != nullptr)
+        {
+            window->submitAmpChanges(std::move(changes));
+        }
     }
 
     void Amplifier::set_gain(int value)
     {
         gain = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.gain", core::IntegerValue{gain}}});
     }
 
     void Amplifier::set_volume(int value)
     {
         volume = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.volume", core::IntegerValue{volume}}});
     }
 
     void Amplifier::set_treble(int value)
     {
         treble = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.treble", core::IntegerValue{treble}}});
     }
 
     void Amplifier::set_middle(int value)
     {
         middle = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.middle", core::IntegerValue{middle}}});
     }
 
     void Amplifier::set_bass(int value)
     {
         bass = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.bass", core::IntegerValue{bass}}});
     }
 
     void Amplifier::set_cabinet(int value)
     {
-        cabinet = static_cast<cabinets>(value);
-        changed = true;
+        const auto choice = advanced->cabinetChoice(value);
+        if (!choice.empty())
+        {
+            cabinet_choice = choice;
+            changed = true;
+            publishChanges({core::ControlChange{"amp.cabinet", core::ChoiceValue{cabinet_choice}}});
+        }
     }
 
     void Amplifier::set_noise_gate(int value)
     {
         noise_gate = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.noiseGate", core::IntegerValue{noise_gate}}});
     }
 
     void Amplifier::set_presence(int value)
     {
         presence = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.presence", core::IntegerValue{presence}}});
     }
 
     void Amplifier::set_gain2(int value)
     {
         gain2 = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.gain2", core::IntegerValue{gain2}}});
     }
 
     void Amplifier::set_master_vol(int value)
     {
         master_vol = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.masterVolume", core::IntegerValue{master_vol}}});
     }
 
     void Amplifier::set_threshold(int value)
     {
         threshold = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.threshold", core::IntegerValue{threshold}}});
     }
 
     void Amplifier::set_depth(int value)
     {
         depth = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.depth", core::IntegerValue{depth}}});
     }
 
     void Amplifier::set_bias(int value)
     {
         bias = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.bias", core::IntegerValue{bias}}});
     }
 
     void Amplifier::set_sag(int value)
     {
         sag = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.sag", core::IntegerValue{sag}}});
     }
 
     void Amplifier::set_brightness(bool value)
     {
         brightness = value;
         changed = true;
+        publishChanges({core::ControlChange{"amp.brightness", core::BooleanValue{brightness}}});
     }
 
     void Amplifier::set_usb_gain(int value)
     {
         usb_gain = static_cast<std::uint8_t>(value);
         changed = true;
+        publishChanges({core::ControlChange{"amp.usbGain", core::IntegerValue{usb_gain}}});
     }
 
     void Amplifier::choose_amp(int ampValue)
     {
-        amp_num = static_cast<amps>(ampValue);
+        if (ampValue < 0 || ampValue >= ui->comboBox->count())
+        {
+            amp_choice.clear();
+            const QString title = tr("Amplifier");
+            setWindowTitle(title);
+            setAccessibleName(title);
+            return;
+        }
+
+        amp_choice = ui->comboBox->itemData(ampValue).toString().toStdString();
         changed = true;
 
-        const QString title = QStringLiteral("Amplifier: %1").arg(QString::fromStdString(ampNames.at(amp_num)));
+        const auto* amps = core::findChoiceCatalog(profile, "amps");
+        const auto* selected = amps == nullptr ? nullptr : core::findChoice(*amps, amp_choice);
+        if (selected == nullptr)
+        {
+            return;
+        }
+
+        const QString title = tr("Amplifier: %1").arg(QString::fromStdString(selected->label));
         setWindowTitle(title);
         setAccessibleName(title);
 
-        // set properties
-        switch (static_cast<amps>(ampValue))
+        const bool wasSuppressed = suppressNotifications;
+        suppressNotifications = true;
+        std::vector<core::ControlChange> changes;
+        changes.push_back(core::ControlChange{"amp.model", core::ChoiceValue{amp_choice}});
+
+        if (const auto* cabinet = core::findChoiceSetting(*selected, "amp.cabinet"); cabinet != nullptr)
         {
-            case amps::FENDER_57_DELUXE:
-                advanced->change_cabinet(value(cabinets::cab57DLX));
-                advanced->change_noise_gate(0);
-                break;
-
-            case amps::FENDER_59_BASSMAN:
-                advanced->change_cabinet(value(cabinets::cabBSSMN));
-                advanced->change_noise_gate(0);
-                break;
-
-            case amps::FENDER_57_CHAMP:
-                advanced->change_cabinet(value(cabinets::cabCHAMP));
-                advanced->change_noise_gate(0);
-                break;
-
-            case amps::FENDER_65_DELUXE_REVERB:
-                advanced->change_cabinet(value(cabinets::cab65DLX));
-                advanced->change_noise_gate(0);
-                break;
-
-            case amps::FENDER_65_PRINCETON:
-                advanced->change_cabinet(value(cabinets::cab65PRN));
-                advanced->change_noise_gate(0);
-                break;
-
-            case amps::FENDER_65_TWIN_REVERB:
-                advanced->change_cabinet(value(cabinets::cab65TWN));
-                advanced->change_noise_gate(0);
-                break;
-
-            case amps::FENDER_SUPER_SONIC:
-                advanced->change_cabinet(value(cabinets::cabSS112));
-                advanced->change_noise_gate(2);
-                break;
-
-            case amps::BRITISH_60S:
-                advanced->change_cabinet(value(cabinets::cab2x12C));
-                advanced->change_noise_gate(0);
-                break;
-
-            case amps::BRITISH_70S:
-                advanced->change_cabinet(value(cabinets::cab4x12G));
-                advanced->change_noise_gate(1);
-                break;
-
-            case amps::BRITISH_80S:
-                advanced->change_cabinet(value(cabinets::cab4x12M));
-                advanced->change_noise_gate(1);
-                break;
-
-            case amps::AMERICAN_90S:
-                advanced->change_cabinet(value(cabinets::cab4x12V));
-                advanced->change_noise_gate(3);
-                break;
-
-            case amps::METAL_2000:
-                advanced->change_cabinet(value(cabinets::cab4x12G));
-                advanced->change_noise_gate(2);
-                break;
-
-            case amps::STUDIO_PREAMP:
-                advanced->change_cabinet(value(cabinets::cab4x12G));
-                advanced->change_noise_gate(0);
-
-            default:
-                break;
+            if (const auto* value = cabinet->defaultValue.has_value() ? std::get_if<core::ChoiceValue>(&*cabinet->defaultValue) : nullptr; value != nullptr)
+            {
+                cabinet_choice = value->choice;
+                advanced->selectCabinet(cabinet_choice);
+                changes.push_back(core::ControlChange{"amp.cabinet", core::ChoiceValue{cabinet_choice}});
+            }
         }
+        if (const auto* noise = core::findChoiceSetting(*selected, "amp.noiseGate"); noise != nullptr)
+        {
+            if (const auto* value = noise->defaultValue.has_value() ? std::get_if<core::IntegerValue>(&*noise->defaultValue) : nullptr; value != nullptr)
+            {
+                noise_gate = static_cast<unsigned char>(value->value);
+                advanced->change_noise_gate(value->value);
+                changes.push_back(core::ControlChange{"amp.noiseGate", core::IntegerValue{noise_gate}});
+            }
+        }
+        suppressNotifications = wasSuppressed;
+        publishChanges(std::move(changes));
     }
 
     // send settings to the amplifier
     void Amplifier::send_amp()
     {
-        amp_settings settings{};
-
         if (!changed)
         {
             return;
         }
         changed = false;
-
-        settings.amp_num = amp_num;
-        settings.gain = gain;
-        settings.volume = volume;
-        settings.treble = treble;
-        settings.middle = middle;
-        settings.bass = bass;
-        settings.cabinet = cabinet;
-        settings.noise_gate = noise_gate;
-        settings.master_vol = master_vol;
-        settings.gain2 = gain2;
-        settings.presence = presence;
-        settings.threshold = threshold;
-        settings.depth = depth;
-        settings.bias = bias;
-        settings.sag = sag;
-        settings.brightness = brightness;
-        settings.usb_gain = usb_gain;
-
-        dynamic_cast<MainWindow*>(parent())->set_amplifier(settings);
+        if (auto* window = dynamic_cast<MainWindow*>(parent()); window != nullptr)
+        {
+            window->submitAmpChanges(currentChanges());
+        }
     }
 
     void Amplifier::load(amp_settings settings)
     {
+        suppressNotifications = true;
         changed = true;
 
-        ui->comboBox->setCurrentIndex(value(settings.amp_num));
+        amp_choice = ui::ampChoice(settings.amp_num);
+        cabinet_choice = ui::cabinetChoice(settings.cabinet);
+
+        const int comboIndex = ui->comboBox->findData(QString::fromStdString(amp_choice));
+        ui->comboBox->setCurrentIndex(comboIndex >= 0 ? comboIndex : 0);
+        if (ui->comboBox->currentIndex() >= 0)
+        {
+            amp_choice = ui->comboBox->itemData(ui->comboBox->currentIndex()).toString().toStdString();
+        }
+
+        gain = settings.gain;
+        volume = settings.volume;
+        treble = settings.treble;
+        middle = settings.middle;
+        bass = settings.bass;
         ui->dial->setValue(settings.gain);
         ui->dial_2->setValue(settings.volume);
         ui->dial_3->setValue(settings.treble);
         ui->dial_4->setValue(settings.middle);
         ui->dial_5->setValue(settings.bass);
 
-        advanced->change_cabinet(value(settings.cabinet));
+        advanced->selectCabinet(cabinet_choice);
         advanced->change_noise_gate(settings.noise_gate);
+
+        noise_gate = settings.noise_gate;
+        master_vol = settings.master_vol;
+        gain2 = settings.gain2;
+        presence = settings.presence;
+        depth = settings.depth;
+        threshold = settings.threshold;
+        bias = settings.bias;
+        sag = settings.sag;
+        brightness = settings.brightness;
+        usb_gain = settings.usb_gain;
 
         advanced->set_master_vol(settings.master_vol);
         advanced->set_gain2(settings.gain2);
@@ -340,17 +498,18 @@ namespace plug
         advanced->set_sag(settings.sag);
         advanced->set_brightness(settings.brightness);
         advanced->set_usb_gain(settings.usb_gain);
+        suppressNotifications = false;
     }
 
     void Amplifier::get_settings(amp_settings* settings)
     {
-        settings->amp_num = amp_num;
+        settings->amp_num = ui::legacyAmp(amp_choice).value_or(amps::FENDER_57_DELUXE);
         settings->gain = gain;
         settings->volume = volume;
         settings->treble = treble;
         settings->middle = middle;
         settings->bass = bass;
-        settings->cabinet = cabinet;
+        settings->cabinet = ui::legacyCabinet(cabinet_choice).value_or(cabinets::OFF);
         settings->noise_gate = noise_gate;
         settings->master_vol = master_vol;
         settings->gain2 = gain2;

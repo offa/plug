@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <string>
 #include <vector>
 #include <cstdint>
@@ -56,8 +57,10 @@ namespace plug::com::usb
     public:
         explicit Device(libusb_device* device);
         Device(Device&&) = default;
+        ~Device();
 
         void open();
+        void open(std::uint8_t interfaceNumber);
         void close();
         bool isOpen() const noexcept;
 
@@ -66,7 +69,9 @@ namespace plug::com::usb
         std::string name() const;
 
         std::size_t write(std::uint8_t endpoint, std::uint8_t* data, std::size_t dataSize);
+        std::size_t write(std::uint8_t endpoint, std::uint8_t* data, std::size_t dataSize, std::chrono::milliseconds timeout);
         std::vector<std::uint8_t> receive(std::uint8_t endpoint, std::size_t dataSize);
+        std::vector<std::uint8_t> receive(std::uint8_t endpoint, std::size_t dataSize, std::chrono::milliseconds timeout);
 
         Device& operator=(Device&&) = default;
 
@@ -84,5 +89,6 @@ namespace plug::com::usb
         Ressource<libusb_device, detail::releaseDevice> device_;
         Ressource<libusb_device_handle, detail::releaseHandle> handle_;
         Descriptor descriptor_;
+        std::uint8_t interfaceNumber_{0};
     };
 }

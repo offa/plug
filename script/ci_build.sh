@@ -31,12 +31,13 @@ done
 
 BUILD_ARGS+=("-DCMAKE_BUILD_TYPE=${BUILD_TYPE}")
 export GTEST_BRIEF=1
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}"
 
 
 mkdir -p build && cd build
 cmake "${BUILD_ARGS[@]}" ..
 make -j
-make unittest
+ctest --output-on-failure
 
 
 if [[ "${COVERAGE}" == true ]]

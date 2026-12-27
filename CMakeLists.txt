@@ -29,6 +29,7 @@ else()
 endif()
 
 include(GNUInstallDirs)
+include(BoundaryIncludes)
 
 if( PLUG_LTO )
     include(LTO)
@@ -63,7 +64,6 @@ find_package(Qt6 COMPONENTS Core Widgets Gui REQUIRED)
 find_package(libusb-1.0 REQUIRED)
 
 
-include_directories("include")
 add_subdirectory(src)
 
 

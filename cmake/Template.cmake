@@ -9,3 +9,4 @@ configure_file(${TEMPLATE_DIR}/Version.cpp.in
                 )
 
 add_library(plug-version ${GENERATED_DIR}/Version.cpp)
+target_include_directories(plug-version PUBLIC "${PLUG_VERSION_INCLUDE_DIR}")

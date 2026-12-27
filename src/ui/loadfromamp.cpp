@@ -22,7 +22,6 @@
 #include "ui/loadfromamp.h"
 #include "ui/mainwindow.h"
 #include "ui_loadfromamp.h"
-#include <QSettings>
 #include <algorithm>
 
 namespace plug
@@ -34,30 +33,17 @@ namespace plug
     {
         ui->setupUi(this);
 
-        QSettings settings;
-        restoreGeometry(settings.value("Windows/loadAmpPresetWindowGeometry").toByteArray());
-
         connect(ui->pushButton, &QPushButton::clicked, this, &LoadFromAmp::load);
         connect(ui->pushButton_2, &QPushButton::clicked, this, &QWidget::close);
     }
 
-    LoadFromAmp::~LoadFromAmp()
-    {
-        QSettings settings;
-        settings.setValue("Windows/loadAmpPresetWindowGeometry", saveGeometry());
-    }
+    LoadFromAmp::~LoadFromAmp() = default;
 
     void LoadFromAmp::load()
     {
-        QSettings settings;
-
         dynamic_cast<MainWindow*>(parent())->load_from_amp(ui->comboBox->currentIndex());
         dynamic_cast<MainWindow*>(parent())->set_index(ui->comboBox->currentIndex());
-
-        if (!settings.value("Settings/keepWindowsOpen").toBool())
-        {
-            this->close();
-        }
+        this->close();
     }
 
     void LoadFromAmp::load_names(const std::vector<std::string>& names)

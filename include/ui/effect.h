@@ -21,12 +21,15 @@
 
 #pragma once
 
+#include "core/Control.h"
+#include "core/Profile.h"
 #include "data_structs.h"
 #include "effects_enum.h"
 #include "FxSlot.h"
-#include <DeviceModel.h>
 #include <QMainWindow>
+#include <array>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace Ui
@@ -36,6 +39,14 @@ namespace Ui
 
 namespace plug
 {
+    struct EffectControlState
+    {
+        std::string slotId;
+        std::string modelId;
+        std::array<unsigned char, 6> knobs{};
+        bool enabled{true};
+    };
+
 
     class Effect : public QMainWindow
     {
@@ -50,29 +61,29 @@ namespace plug
         bool get_changed() const;
 
         fx_pedal_settings getSettings() const;
-        void setDeviceModel(DeviceModel model);
+        EffectControlState getControlState() const;
+        void configureProfile(const core::DeviceProfile& profile);
+        void loadControlState(const EffectControlState& settings);
 
         Effect& operator=(const Effect&) = delete;
 
     private:
         void setTitleTexts(int slotNumber, const QString& name);
-        void setDialValues(int d1, int d2, int d3, int d4, int d5, int d6);
+        void applyChoice(const core::Choice* choice, bool applyDefaults);
+        void updateKnobState();
+        void updateEnabledState();
 
         const std::unique_ptr<Ui::Effect> ui;
         FxSlot slot;
-        effects effect_num;
-        unsigned char knob1;
-        unsigned char knob2;
-        unsigned char knob3;
-        unsigned char knob4;
-        unsigned char knob5;
-        unsigned char knob6;
+        core::DeviceProfile profile;
+        std::string model_choice;
+        std::array<unsigned char, 6> knobs{};
+        std::array<bool, 6> knob_enabled{};
         bool enabled;
         bool changed;
+        bool suppressNotifications{false};
         QString temp1;
         QString temp2;
-
-        std::vector<QString> vEffectLabels;
 
     public slots:
         // functions to set variables
@@ -90,7 +101,6 @@ namespace plug
         void send_fx();
 
         void load(fx_pedal_settings);
-        void load_default_fx();
 
         void showAndActivate();
     };

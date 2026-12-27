@@ -1,0 +1,13 @@
+
+/*
+ * This is a generated file - Do not edit
+ */
+
+#pragma once
+
+#include <string_view>
+
+namespace plug::test
+{
+    inline constexpr std::string_view sourceDir = "@PROJECT_SOURCE_DIR@";
+}

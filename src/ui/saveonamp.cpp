@@ -22,7 +22,6 @@
 #include "ui/saveonamp.h"
 #include "ui/mainwindow.h"
 #include "ui_saveonamp.h"
-#include <QSettings>
 #include <algorithm>
 
 namespace plug
@@ -34,31 +33,20 @@ namespace plug
     {
         ui->setupUi(this);
 
-        QSettings settings;
-        restoreGeometry(settings.value("Windows/saveAmpPresetWindowGeometry").toByteArray());
-
         connect(ui->pushButton, &QPushButton::clicked, this, &SaveOnAmp::save);
         connect(ui->pushButton_2, &QPushButton::clicked, this, &SaveOnAmp::close);
     }
 
-    SaveOnAmp::~SaveOnAmp()
-    {
-        QSettings settings;
-        settings.setValue("Windows/saveAmpPresetWindowGeometry", saveGeometry());
-    }
+    SaveOnAmp::~SaveOnAmp() = default;
 
     void SaveOnAmp::save()
     {
-        QSettings settings;
         QString name(QStringLiteral("[%1] %2").arg(ui->comboBox->currentIndex()).arg(ui->lineEdit->text()));
 
         ui->comboBox->setItemText(ui->comboBox->currentIndex(), name);
         dynamic_cast<MainWindow*>(parent())->change_name(ui->comboBox->currentIndex(), &name);
         dynamic_cast<MainWindow*>(parent())->save_on_amp(ui->lineEdit->text().toLatin1().data(), ui->comboBox->currentIndex());
-        if (!settings.value("Settings/keepWindowsOpen").toBool())
-        {
-            this->close();
-        }
+        this->close();
     }
 
     void SaveOnAmp::load_names(const std::vector<std::string>& names)

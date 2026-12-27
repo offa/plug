@@ -21,10 +21,18 @@
 
 #pragma once
 
+#include "app/ApplicationSession.h"
+#include "core/Control.h"
+#include "core/Profile.h"
 #include "data_structs.h"
 #include <QMainWindow>
-#include <array>
+#include <QString>
 #include <memory>
+#include <string>
+#include <vector>
+
+class QLabel;
+class QShortcut;
 
 namespace Ui
 {
@@ -33,19 +41,10 @@ namespace Ui
 
 namespace plug
 {
+    struct EffectControlState;
     class Effect;
     class Amplifier;
-    class SaveEffects;
-    class SaveToFile;
-    class SaveOnAmp;
-    class LoadFromAmp;
-    class Settings;
-    class QuickPresets;
-
-    namespace com
-    {
-        class Mustang;
-    }
+    class ProfileView;
 }
 
 
@@ -57,15 +56,21 @@ namespace plug
         Q_OBJECT
 
     public:
-        explicit MainWindow(QWidget* parent = nullptr);
+        explicit MainWindow(app::ApplicationSession& sessionReference, QWidget* parent = nullptr);
         MainWindow(const MainWindow&) = delete;
         ~MainWindow() override;
 
         MainWindow& operator=(const MainWindow&) = delete;
 
+        void submitAmpChanges(std::vector<core::ControlChange> changes);
+        void submitEffect(const EffectControlState& state);
+        void empty_other(const std::string& modelId, Effect* caller);
+
     public slots:
-        void start_amp();
-        void stop_amp();
+        void connectDevice();
+        void disconnectDevice();
+        void retryPendingChanges();
+        void reloadDevice();
         void set_effect(fx_pedal_settings);
         void set_amplifier(amp_settings);
         void save_on_amp(char*, int);
@@ -78,23 +83,31 @@ namespace plug
         void get_settings(amp_settings*, std::vector<fx_pedal_settings>&);
         void change_title(const QString&);
         void update_firmware();
-        void empty_other(int, Effect*);
 
     private:
+        void presentSnapshot(const app::SessionSnapshot& snapshot);
+        void applyReadySnapshot(const app::SessionSnapshot& snapshot);
+        void configureEffectWindows(const core::DeviceProfile& profile);
+        void updatePendingIndicator(const app::SessionSnapshot& snapshot);
+        void updateDiagnostics(const app::SessionSnapshot& snapshot);
+        void setEditingEnabled(bool enabled);
+        void showUnavailable(const QString& message);
+        [[nodiscard]] bool isConnected() const noexcept;
+
         const std::unique_ptr<Ui::MainWindow> ui;
 
         QString current_name;
-        std::vector<std::string> presetNames;
-        bool connected;
-        std::unique_ptr<com::Mustang> amp_ops;
+        app::ApplicationSession& session;
+        app::SessionSnapshot sessionSnapshot;
+        app::SessionId loadedSession{0};
+        bool stateLoaded{false};
+        bool applyingSnapshot{false};
         Amplifier* amp;
-        std::array<Effect*, 8> effectComponents;
-        SaveOnAmp* save;
-        LoadFromAmp* load;
-        SaveEffects* seffects;
-        Settings* settings_win;
-        SaveToFile* saver;
-        QuickPresets* quickpres;
+        ProfileView* profileView{nullptr};
+        QLabel* pendingIndicator{nullptr};
+        QLabel* diagnosticsIndicator{nullptr};
+        std::vector<Effect*> effectComponents;
+        std::vector<QShortcut*> effectShortcuts;
 
     private slots:
         void about();
@@ -103,9 +116,5 @@ namespace plug
         void show_library();
         void show_default_effects();
         void loadPreset(std::size_t number);
-
-
-    signals:
-        void started();
     };
 }

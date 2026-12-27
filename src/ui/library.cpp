@@ -24,7 +24,6 @@
 #include "ui_library.h"
 #include <QDir>
 #include <QFileDialog>
-#include <QSettings>
 #include <algorithm>
 
 namespace plug
@@ -36,21 +35,6 @@ namespace plug
           files(std::make_unique<QList<QFileInfo>>())
     {
         ui->setupUi(this);
-        QSettings settings;
-        restoreGeometry(settings.value("Windows/libraryWindowGeometry").toByteArray());
-
-        if (settings.contains("Library/lastDirectory"))
-        {
-            ui->label_3->setText(settings.value("Library/lastDirectory").toString());
-            get_files(settings.value("Library/lastDirectory").toString());
-        }
-
-        QFont font(settings.value("Library/FontFamily", ui->listWidget->font().family()).toString(), settings.value("Library/FontSize", ui->listWidget->font().pointSize()).toInt());
-        ui->listWidget->setFont(font);
-        ui->listWidget_2->setFont(font);
-
-        ui->spinBox->setValue(font.pointSize());
-        ui->fontComboBox->setCurrentFont(font);
 
         std::size_t index{1};
         std::for_each(names.cbegin(), names.cend(), [&index, this](const auto& name)
@@ -67,11 +51,7 @@ namespace plug
         connect(ui->fontComboBox, SIGNAL(currentFontChanged(QFont)), this, SLOT(change_font_family(QFont)));
     }
 
-    Library::~Library()
-    {
-        QSettings settings;
-        settings.setValue("Windows/libraryWindowGeometry", saveGeometry());
-    }
+    Library::~Library() = default;
 
     void Library::load_slot(int slot)
     {
@@ -81,15 +61,13 @@ namespace plug
 
     void Library::get_directory()
     {
-        QSettings settings;
-        QString directory = QFileDialog::getExistingDirectory(this, tr("Choose directory"), settings.value("Library/lastDirectory", QDir::homePath()).toString());
+        QString directory = QFileDialog::getExistingDirectory(this, tr("Choose directory"), QDir::homePath());
 
         if (directory.isEmpty())
         {
             return;
         }
 
-        settings.setValue("Library/lastDirectory", directory);
         emit directory_changed(directory);
     }
 
@@ -122,25 +100,18 @@ namespace plug
 
     void Library::change_font_size(int value)
     {
-        QSettings settings;
         QFont font(ui->listWidget_2->font());
 
         font.setPointSize(value);
         ui->listWidget->setFont(font);
         ui->listWidget_2->setFont(font);
-
-        settings.setValue("Library/FontSize", value);
     }
 
     void Library::change_font_family(QFont font)
     {
-        QSettings settings;
-
         font.setPointSize(ui->spinBox->value());
         ui->listWidget->setFont(font);
         ui->listWidget_2->setFont(font);
-
-        settings.setValue("Library/FontFamily", font.family());
     }
 }
 

@@ -16,6 +16,20 @@ Plug is an alternative to the (discontinued) FUSE software. It allows to control
 Please see [Contributing](CONTRIBUTING.md) for how to contribute to this project.
 
 
+## Supported devices
+
+Plug provides profiles for the Fender Mustang V1/V2 models: Mustang I/II,
+Mustang III/IV/V, Mustang Bronco, Mustang Mini, Mustang Floor (V1), and
+Mustang I/II, Mustang III/IV/V (V2).
+
+- **Validated on hardware:** Mustang III V1.
+- **Source-derived profiles, not hardware-validated:** all other Mustang models
+  and all Mustang V2 profiles.
+
+If a model does not behave correctly, please report the model, USB VID/PID,
+and details of the failure.
+
+
 ## Requirements
 
 - [**Qt6**](https://www.qt.io/)

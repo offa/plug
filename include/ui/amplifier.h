@@ -21,11 +21,15 @@
 
 #pragma once
 
+#include "core/Control.h"
+#include "core/DeviceState.h"
+#include "core/Profile.h"
 #include "data_structs.h"
 #include "effects_enum.h"
-#include "DeviceModel.h"
 #include <QMainWindow>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace Ui
 {
@@ -51,16 +55,22 @@ namespace plug
 
         Amplifier& operator=(const Amplifier&) = delete;
 
-        void setDeviceModel(DeviceModel model);
+        void configureProfile(const core::DeviceProfile& profile);
+        void loadState(const core::DeviceState& state);
+        [[nodiscard]] std::vector<core::ControlChange> currentChanges() const;
 
     private:
+        void publishChanges(std::vector<core::ControlChange> changes);
+
         const std::unique_ptr<Ui::Amplifier> ui;
         std::unique_ptr<Amp_Advanced> advanced;
-        amps amp_num;
+        core::DeviceProfile profile;
+        std::string amp_choice;
+        std::string cabinet_choice;
         unsigned char gain, volume, treble, middle, bass;
-        cabinets cabinet;
         unsigned char noise_gate, presence, gain2, master_vol, threshold, depth, bias, sag, usb_gain;
         bool changed, brightness;
+        bool suppressNotifications{false};
 
     public slots:
         // set basic variables

@@ -22,7 +22,6 @@
 #include "ui/save_effects.h"
 #include "ui/mainwindow.h"
 #include "ui_save_effects.h"
-#include <QSettings>
 
 namespace plug
 {
@@ -33,9 +32,6 @@ namespace plug
     {
         ui->setupUi(this);
 
-        QSettings settings;
-        restoreGeometry(settings.value("Windows/saveEffectPresetWindowGeometry").toByteArray());
-
         connect(ui->checkBox, &QCheckBox::clicked, this, &SaveEffects::select_checkbox);
         connect(ui->checkBox_2, &QCheckBox::clicked, this, &SaveEffects::select_checkbox);
         connect(ui->checkBox_3, &QCheckBox::clicked, this, &SaveEffects::select_checkbox);
@@ -43,11 +39,7 @@ namespace plug
         connect(ui->pushButton_2, &QPushButton::clicked, this, &QWidget::close);
     }
 
-    SaveEffects::~SaveEffects()
-    {
-        QSettings settings;
-        settings.setValue("Windows/saveEffectPresetWindowGeometry", saveGeometry());
-    }
+    SaveEffects::~SaveEffects() = default;
 
     void SaveEffects::select_checkbox()
     {
