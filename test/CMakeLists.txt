@@ -4,7 +4,6 @@ find_package(GTest REQUIRED)
 add_library(TestLibs INTERFACE)
 target_link_libraries(TestLibs INTERFACE
     GTest::gmock_main
-    build-libs
     )
 
 add_subdirectory(mocks)

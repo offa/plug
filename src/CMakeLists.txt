@@ -15,7 +15,6 @@ target_link_libraries(plug
                             plug-communication-usb
                             plug-libusb
                             plug-updater
-                            build-libs
                         )
 
 install(TARGETS plug EXPORT plug-config DESTINATION ${CMAKE_INSTALL_BINDIR})
