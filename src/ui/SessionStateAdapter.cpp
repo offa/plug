@@ -188,69 +188,31 @@ namespace plug::ui
         }
 
 
-        const core::ControlState* find(const core::DeviceState& state, std::string_view key) noexcept
-        {
-            return core::findControl(state, key);
-        }
-
-
         int integerOr(const core::DeviceState& state, std::string_view key, int fallback = 0)
         {
-            const auto* control = find(state, key);
-            if (control == nullptr)
-            {
-                return fallback;
-            }
-            if (const auto* value = std::get_if<core::IntegerValue>(&control->value))
-            {
-                return value->value;
-            }
-            return fallback;
+            const auto* value = core::findControlValue<core::IntegerValue>(state, key);
+            return value == nullptr ? fallback : value->value;
         }
 
 
         bool booleanOr(const core::DeviceState& state, std::string_view key, bool fallback = false)
         {
-            const auto* control = find(state, key);
-            if (control == nullptr)
-            {
-                return fallback;
-            }
-            if (const auto* value = std::get_if<core::BooleanValue>(&control->value))
-            {
-                return value->value;
-            }
-            return fallback;
+            const auto* value = core::findControlValue<core::BooleanValue>(state, key);
+            return value == nullptr ? fallback : value->value;
         }
 
 
         std::string textOr(const core::DeviceState& state, std::string_view key)
         {
-            const auto* control = find(state, key);
-            if (control == nullptr)
-            {
-                return {};
-            }
-            if (const auto* value = std::get_if<core::TextValue>(&control->value))
-            {
-                return value->text;
-            }
-            return {};
+            const auto* value = core::findControlValue<core::TextValue>(state, key);
+            return value == nullptr ? std::string{} : value->text;
         }
 
 
         std::string choiceOr(const core::DeviceState& state, std::string_view key)
         {
-            const auto* control = find(state, key);
-            if (control == nullptr)
-            {
-                return {};
-            }
-            if (const auto* value = std::get_if<core::ChoiceValue>(&control->value))
-            {
-                return value->choice;
-            }
-            return {};
+            const auto* value = core::findControlValue<core::ChoiceValue>(state, key);
+            return value == nullptr ? std::string{} : value->choice;
         }
 
 

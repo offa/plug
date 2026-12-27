@@ -117,6 +117,34 @@ namespace plug::test
     }
 
 
+    TEST(CoreDeviceStateTest, findsTypedControlValues)
+    {
+        DeviceState state;
+        state.sections.push_back(SectionState{"amp", "Amplifier", {ControlState{"amp.gain", IntegerValue{4}}, ControlState{"amp.model", ChoiceValue{"clean"}}}});
+        state.sections.push_back(SectionState{"effect.0", "Effect 1", {ControlState{"effect.0.enabled", BooleanValue{true}}, ControlState{"preset.name", TextValue{"preset"}}}});
+
+        const auto* gain = findControlValue<IntegerValue>(state, "amp.gain");
+        ASSERT_THAT(gain, NotNull());
+        EXPECT_EQ(gain->value, 4);
+        EXPECT_EQ(findControlValue<BooleanValue>(state, "amp.gain"), nullptr);
+
+        const auto* enabled = findControlValue<BooleanValue>(state, "effect.0.enabled");
+        ASSERT_THAT(enabled, NotNull());
+        EXPECT_TRUE(enabled->value);
+
+        const auto* choice = findControlValue<ChoiceValue>(state, "amp.model");
+        ASSERT_THAT(choice, NotNull());
+        EXPECT_EQ(choice->choice, "clean");
+
+        const auto* text = findControlValue<TextValue>(state, "preset.name");
+        ASSERT_THAT(text, NotNull());
+        EXPECT_EQ(text->text, "preset");
+
+        EXPECT_EQ(findControlValue<IntegerValue>(state, "amp.missing"), nullptr);
+        EXPECT_EQ(findControlValue<ChoiceValue>(state, "amp.gain"), nullptr);
+    }
+
+
     TEST(CoreProfileTest, resolvesControlsCatalogsChoicesAndCapabilities)
     {
         DeviceProfile profile;

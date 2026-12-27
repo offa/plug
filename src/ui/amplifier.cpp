@@ -61,46 +61,22 @@ namespace plug
 
         int integerControl(const core::DeviceState& state, std::string_view key, int fallback = 0)
         {
-            const auto* control = core::findControl(state, key);
-            if (control == nullptr)
-            {
-                return fallback;
-            }
-            if (const auto* value = std::get_if<core::IntegerValue>(&control->value))
-            {
-                return value->value;
-            }
-            return fallback;
+            const auto* value = core::findControlValue<core::IntegerValue>(state, key);
+            return value == nullptr ? fallback : value->value;
         }
 
 
         bool booleanControl(const core::DeviceState& state, std::string_view key, bool fallback = false)
         {
-            const auto* control = core::findControl(state, key);
-            if (control == nullptr)
-            {
-                return fallback;
-            }
-            if (const auto* value = std::get_if<core::BooleanValue>(&control->value))
-            {
-                return value->value;
-            }
-            return fallback;
+            const auto* value = core::findControlValue<core::BooleanValue>(state, key);
+            return value == nullptr ? fallback : value->value;
         }
 
 
         std::string choiceControl(const core::DeviceState& state, std::string_view key)
         {
-            const auto* control = core::findControl(state, key);
-            if (control == nullptr)
-            {
-                return {};
-            }
-            if (const auto* value = std::get_if<core::ChoiceValue>(&control->value))
-            {
-                return value->choice;
-            }
-            return {};
+            const auto* value = core::findControlValue<core::ChoiceValue>(state, key);
+            return value == nullptr ? std::string{} : value->choice;
         }
     }
 

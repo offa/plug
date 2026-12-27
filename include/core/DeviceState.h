@@ -61,4 +61,16 @@ namespace plug::core
     [[nodiscard]] const ControlState* findControl(const DeviceState& state, std::string_view key) noexcept;
     [[nodiscard]] ControlState* findControl(DeviceState& state, std::string_view key) noexcept;
     [[nodiscard]] bool setControlValue(DeviceState& state, std::string_view key, ControlValue value);
+
+
+    template <typename Value>
+    [[nodiscard]] const Value* findControlValue(const DeviceState& state, std::string_view key) noexcept
+    {
+        const auto* control = findControl(state, key);
+        if (control == nullptr)
+        {
+            return nullptr;
+        }
+        return std::get_if<Value>(&control->value);
+    }
 }
