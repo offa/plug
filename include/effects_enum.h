@@ -50,21 +50,6 @@ namespace plug
         BRITISH_WATTS
     };
 
-    constexpr bool isV2Amp(amps amp)
-    {
-        switch (amp)
-        {
-            case amps::STUDIO_PREAMP:
-            case amps::FENDER_57_TWIN:
-            case amps::FENDER_60_THRIFT:
-            case amps::BRITISH_COLOUR:
-            case amps::BRITISH_WATTS:
-                return true;
-            default:
-                return false;
-        }
-    }
-
     // list of all effects
     enum class effects
     {
@@ -142,24 +127,6 @@ namespace plug
         cabSS212,
         cabSS112
     };
-
-    constexpr bool isV2Effect(effects effect)
-    {
-        switch (effect)
-        {
-            case effects::RANGER_BOOST:
-            case effects::GREENBOX:
-            case effects::ORANGEBOX:
-            case effects::BLACKBOX:
-            case effects::BIG_FUZZ:
-            case effects::WAH_MOD:
-            case effects::TOUCH_WAH_MOD:
-            case effects::DIATONIC_PITCH_SHIFTER:
-                return true;
-            default:
-                return false;
-        }
-    }
 
     // Helper functions - for compatibility only.
     constexpr auto value(amps a)
