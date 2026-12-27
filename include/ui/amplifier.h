@@ -57,7 +57,6 @@ namespace plug
 
         void configureProfile(const core::DeviceProfile& profile);
         void loadState(const core::DeviceState& state);
-        [[nodiscard]] std::vector<core::ControlChange> currentChanges() const;
 
     private:
         void publishChanges(std::vector<core::ControlChange> changes);
@@ -69,7 +68,7 @@ namespace plug
         std::string cabinet_choice;
         unsigned char gain, volume, treble, middle, bass;
         unsigned char noise_gate, presence, gain2, master_vol, threshold, depth, bias, sag, usb_gain;
-        bool changed, brightness;
+        bool brightness;
         bool suppressNotifications{false};
 
     public slots:
@@ -94,12 +93,9 @@ namespace plug
         void set_brightness(bool);
         void set_usb_gain(int);
 
-        // send settings to the amplifier
-        void send_amp();
-
         void load(amp_settings);
         void get_settings(amp_settings*);
-        void enable_set_button(bool);
+        void setEditingEnabled(bool);
 
         void showAndActivate();
     };

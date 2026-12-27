@@ -553,19 +553,6 @@
       <item>
        <widget class="QLabel" name="labelPosition"/>
       </item>
-      <item>
-       <widget class="QPushButton" name="setButton">
-        <property name="enabled">
-         <bool>false</bool>
-        </property>
-        <property name="text">
-         <string>Set</string>
-        </property>
-        <property name="shortcut">
-         <string>Return</string>
-        </property>
-       </widget>
-      </item>
      </layout>
     </item>
    </layout>
@@ -585,7 +572,6 @@
   <tabstop>spinBox_5</tabstop>
   <tabstop>dial_6</tabstop>
   <tabstop>spinBox_6</tabstop>
-  <tabstop>setButton</tabstop>
  </tabstops>
  <resources/>
  <connections>

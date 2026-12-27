@@ -81,6 +81,7 @@ namespace plug
         std::array<bool, 6> knob_enabled{};
         bool enabled;
         bool changed;
+        bool editingEnabled{true};
         bool suppressNotifications{false};
         QString temp1;
         QString temp2;
@@ -95,7 +96,7 @@ namespace plug
         void set_knob6(int);
         void choose_fx(int);
         void off_switch(bool);
-        void enable_set_button(bool);
+        void setEditingEnabled(bool);
 
         // send settings to the amplifier
         void send_fx();

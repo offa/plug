@@ -94,8 +94,6 @@ namespace plug
 
         const auto slotArg = slot.id() + 1;
         setAccessibleDescription(tr("Here you can choose which effect should be emulated on this slot and it's parameters"));
-        ui->setButton->setAccessibleName(tr("Effect's %1 set button").arg(slotArg));
-        ui->setButton->setAccessibleDescription(tr("Send effect's %1 settings to the amplifier").arg(slotArg));
         ui->pushButton->setAccessibleName(tr("Effect's %1 On/Off button").arg(slotArg));
         ui->pushButton->setAccessibleDescription(tr("Set effect %1 on or off").arg(slotArg));
         ui->comboBox->setAccessibleName(tr("Choose effect's %1 effect").arg(slotArg));
@@ -114,7 +112,6 @@ namespace plug
         connect(ui->dial_4, SIGNAL(valueChanged(int)), this, SLOT(set_knob4(int)));
         connect(ui->dial_5, SIGNAL(valueChanged(int)), this, SLOT(set_knob5(int)));
         connect(ui->dial_6, SIGNAL(valueChanged(int)), this, SLOT(set_knob6(int)));
-        connect(ui->setButton, SIGNAL(clicked()), this, SLOT(send_fx()));
         connect(ui->pushButton, SIGNAL(toggled(bool)), this, SLOT(off_switch(bool)));
 
         QShortcut* close = new QShortcut(QKeySequence(Qt::Key_Escape), this);
@@ -263,7 +260,7 @@ namespace plug
         const auto widgets = knobWidgets(ui.get());
         for (std::size_t index = 0; index < widgets.size(); ++index)
         {
-            const bool active = enabled && knob_enabled[index];
+            const bool active = editingEnabled && enabled && knob_enabled[index];
             widgets[index].dial->setEnabled(active);
             widgets[index].spinBox->setEnabled(active);
             widgets[index].label->setEnabled(active);
@@ -272,9 +269,9 @@ namespace plug
 
     void Effect::updateEnabledState()
     {
-        ui->comboBox->setEnabled(enabled);
-        ui->setButton->setEnabled(enabled);
-        ui->label_7->setEnabled(enabled);
+        ui->comboBox->setEnabled(editingEnabled && enabled);
+        ui->pushButton->setEnabled(editingEnabled);
+        ui->label_7->setEnabled(editingEnabled && enabled);
         updateKnobState();
     }
 
@@ -383,14 +380,11 @@ namespace plug
         {
             enabled = false;
             ui->pushButton->setText(tr("On"));
-            ui->comboBox->setDisabled(true);
-            ui->setButton->setDisabled(true);
-            ui->label_7->setDisabled(true);
             temp1 = windowTitle();
             temp2 = accessibleName();
             setWindowTitle(tr("FX%1: OFF").arg(slot.id() + 1));
             setAccessibleName(tr("Effect's %1 window: OFF").arg(slot.id() + 1));
-            updateKnobState();
+            updateEnabledState();
         }
         else
         {
@@ -425,9 +419,10 @@ namespace plug
         return EffectControlState{std::to_string(slot.id()), model_choice, knobs, enabled};
     }
 
-    void Effect::enable_set_button(bool value)
+    void Effect::setEditingEnabled(bool value)
     {
-        ui->setButton->setEnabled(value);
+        editingEnabled = value;
+        updateEnabledState();
     }
 
     void Effect::showAndActivate()

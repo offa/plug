@@ -84,31 +84,6 @@
         </property>
        </widget>
       </item>
-      <item>
-       <widget class="QPushButton" name="setButton">
-        <property name="enabled">
-         <bool>false</bool>
-        </property>
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="accessibleName">
-         <string>Set button</string>
-        </property>
-        <property name="accessibleDescription">
-         <string>Sends changes to the amplifier</string>
-        </property>
-        <property name="text">
-         <string>Set</string>
-        </property>
-        <property name="shortcut">
-         <string>Return</string>
-        </property>
-       </widget>
-      </item>
      </layout>
     </item>
     <item>

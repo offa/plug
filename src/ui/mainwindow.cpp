@@ -679,13 +679,13 @@ namespace plug
 
     void MainWindow::setEditingEnabled(bool enabled)
     {
-        amp->enable_set_button(enabled);
+        amp->setEditingEnabled(enabled);
         if (profileView != nullptr)
         {
             profileView->setEnabled(enabled);
         }
         std::for_each(effectComponents.cbegin(), effectComponents.cend(), [enabled](const auto& effect)
-                      { effect->enable_set_button(enabled); });
+                      { effect->setEditingEnabled(enabled); });
     }
 
     void MainWindow::showUnavailable(const QString& message)

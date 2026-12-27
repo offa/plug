@@ -124,7 +124,6 @@ namespace plug
           bias(128),
           sag(1),
           usb_gain(0),
-          changed(false),
           brightness(false)
     {
         ui->setupUi(this);
@@ -138,7 +137,6 @@ namespace plug
         connect(ui->dial_3, &QDial::valueChanged, this, &Amplifier::set_treble);
         connect(ui->dial_4, &QDial::valueChanged, this, &Amplifier::set_middle);
         connect(ui->dial_5, &QDial::valueChanged, this, &Amplifier::set_bass);
-        connect(ui->setButton, &QPushButton::clicked, this, &Amplifier::send_amp);
 
         auto* closeShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), this);
         connect(closeShortcut, &QShortcut::activated, this, &QWidget::close);
@@ -177,7 +175,6 @@ namespace plug
     void Amplifier::loadState(const core::DeviceState& state)
     {
         suppressNotifications = true;
-        changed = true;
 
         amp_choice = choiceControl(state, "amp.model");
         const int comboIndex = ui->comboBox->findData(QString::fromStdString(amp_choice));
@@ -228,31 +225,7 @@ namespace plug
         const QString title = selected == nullptr ? tr("Amplifier") : tr("Amplifier: %1").arg(QString::fromStdString(selected->label));
         setWindowTitle(title);
         setAccessibleName(title);
-        changed = false;
         suppressNotifications = false;
-    }
-
-    std::vector<core::ControlChange> Amplifier::currentChanges() const
-    {
-        return {
-            core::ControlChange{"amp.model", core::ChoiceValue{amp_choice}},
-            core::ControlChange{"amp.gain", core::IntegerValue{gain}},
-            core::ControlChange{"amp.volume", core::IntegerValue{volume}},
-            core::ControlChange{"amp.treble", core::IntegerValue{treble}},
-            core::ControlChange{"amp.middle", core::IntegerValue{middle}},
-            core::ControlChange{"amp.bass", core::IntegerValue{bass}},
-            core::ControlChange{"amp.cabinet", core::ChoiceValue{cabinet_choice}},
-            core::ControlChange{"amp.noiseGate", core::IntegerValue{noise_gate}},
-            core::ControlChange{"amp.masterVolume", core::IntegerValue{master_vol}},
-            core::ControlChange{"amp.gain2", core::IntegerValue{gain2}},
-            core::ControlChange{"amp.presence", core::IntegerValue{presence}},
-            core::ControlChange{"amp.threshold", core::IntegerValue{threshold}},
-            core::ControlChange{"amp.depth", core::IntegerValue{depth}},
-            core::ControlChange{"amp.bias", core::IntegerValue{bias}},
-            core::ControlChange{"amp.sag", core::IntegerValue{sag}},
-            core::ControlChange{"amp.brightness", core::BooleanValue{brightness}},
-            core::ControlChange{"amp.usbGain", core::IntegerValue{usb_gain}},
-        };
     }
 
     void Amplifier::publishChanges(std::vector<core::ControlChange> changes)
@@ -270,35 +243,30 @@ namespace plug
     void Amplifier::set_gain(int value)
     {
         gain = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.gain", core::IntegerValue{gain}}});
     }
 
     void Amplifier::set_volume(int value)
     {
         volume = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.volume", core::IntegerValue{volume}}});
     }
 
     void Amplifier::set_treble(int value)
     {
         treble = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.treble", core::IntegerValue{treble}}});
     }
 
     void Amplifier::set_middle(int value)
     {
         middle = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.middle", core::IntegerValue{middle}}});
     }
 
     void Amplifier::set_bass(int value)
     {
         bass = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.bass", core::IntegerValue{bass}}});
     }
 
@@ -308,7 +276,6 @@ namespace plug
         if (!choice.empty())
         {
             cabinet_choice = choice;
-            changed = true;
             publishChanges({core::ControlChange{"amp.cabinet", core::ChoiceValue{cabinet_choice}}});
         }
     }
@@ -316,70 +283,60 @@ namespace plug
     void Amplifier::set_noise_gate(int value)
     {
         noise_gate = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.noiseGate", core::IntegerValue{noise_gate}}});
     }
 
     void Amplifier::set_presence(int value)
     {
         presence = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.presence", core::IntegerValue{presence}}});
     }
 
     void Amplifier::set_gain2(int value)
     {
         gain2 = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.gain2", core::IntegerValue{gain2}}});
     }
 
     void Amplifier::set_master_vol(int value)
     {
         master_vol = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.masterVolume", core::IntegerValue{master_vol}}});
     }
 
     void Amplifier::set_threshold(int value)
     {
         threshold = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.threshold", core::IntegerValue{threshold}}});
     }
 
     void Amplifier::set_depth(int value)
     {
         depth = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.depth", core::IntegerValue{depth}}});
     }
 
     void Amplifier::set_bias(int value)
     {
         bias = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.bias", core::IntegerValue{bias}}});
     }
 
     void Amplifier::set_sag(int value)
     {
         sag = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.sag", core::IntegerValue{sag}}});
     }
 
     void Amplifier::set_brightness(bool value)
     {
         brightness = value;
-        changed = true;
         publishChanges({core::ControlChange{"amp.brightness", core::BooleanValue{brightness}}});
     }
 
     void Amplifier::set_usb_gain(int value)
     {
         usb_gain = static_cast<std::uint8_t>(value);
-        changed = true;
         publishChanges({core::ControlChange{"amp.usbGain", core::IntegerValue{usb_gain}}});
     }
 
@@ -395,7 +352,6 @@ namespace plug
         }
 
         amp_choice = ui->comboBox->itemData(ampValue).toString().toStdString();
-        changed = true;
 
         const auto* amps = core::findChoiceCatalog(profile, "amps");
         const auto* selected = amps == nullptr ? nullptr : core::findChoice(*amps, amp_choice);
@@ -435,24 +391,9 @@ namespace plug
         publishChanges(std::move(changes));
     }
 
-    // send settings to the amplifier
-    void Amplifier::send_amp()
-    {
-        if (!changed)
-        {
-            return;
-        }
-        changed = false;
-        if (auto* window = dynamic_cast<MainWindow*>(parent()); window != nullptr)
-        {
-            window->submitAmpChanges(currentChanges());
-        }
-    }
-
     void Amplifier::load(amp_settings settings)
     {
         suppressNotifications = true;
-        changed = true;
 
         amp_choice = ui::ampChoice(settings.amp_num);
         cabinet_choice = ui::cabinetChoice(settings.cabinet);
@@ -522,9 +463,16 @@ namespace plug
         settings->usb_gain = usb_gain;
     }
 
-    void Amplifier::enable_set_button(bool value)
+    void Amplifier::setEditingEnabled(bool value)
     {
-        ui->setButton->setEnabled(value);
+        if (ui->centralwidget != nullptr)
+        {
+            ui->centralwidget->setEnabled(value);
+        }
+        if (advanced != nullptr)
+        {
+            advanced->setEnabled(value);
+        }
     }
 
     void Amplifier::showAndActivate()

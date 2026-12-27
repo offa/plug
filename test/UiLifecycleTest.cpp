@@ -301,22 +301,10 @@ namespace plug::test
             }
 
 
-            QPushButton* ampSetButton() const
+            bool ampEditingEnabled() const
             {
-                auto* amp = amplifier();
-                return amp == nullptr ? nullptr : amp->findChild<QPushButton*>("setButton");
-            }
-
-
-            bool ampSetEnabled() const
-            {
-                auto* amp = amplifier();
-                if (amp == nullptr)
-                {
-                    return false;
-                }
-                auto* setButton = amp->findChild<QPushButton*>("setButton");
-                return setButton != nullptr && setButton->isEnabled();
+                auto* central = ampCentralWidget();
+                return central != nullptr && central->isEnabled();
             }
 
 
@@ -394,7 +382,9 @@ namespace plug::test
         ASSERT_THAT(rig.connectAction(), NotNull());
         ASSERT_THAT(rig.disconnectAction(), NotNull());
         ASSERT_THAT(rig.statusBar(), NotNull());
-        ASSERT_THAT(rig.ampSetButton(), NotNull());
+        ASSERT_THAT(rig.ampCentralWidget(), NotNull());
+        ASSERT_THAT(rig.amplifier(), NotNull());
+        EXPECT_THAT(rig.amplifier()->findChild<QPushButton*>("setButton"), IsNull());
 
         EXPECT_TRUE(rig.connectAction()->isEnabled());
         EXPECT_FALSE(rig.disconnectAction()->isEnabled());
@@ -404,7 +394,7 @@ namespace plug::test
         EXPECT_EQ(rig.transport.discoverCalls, 0);
         EXPECT_EQ(rig.transport.openCalls, 0);
         EXPECT_EQ(rig.executor.pending(), 0u);
-        EXPECT_FALSE(rig.ampSetEnabled());
+        EXPECT_FALSE(rig.ampEditingEnabled());
 
         for (const auto* actionName : {"actionSave_to_amplifier",
                                        "action_Load_from_amplifier",
@@ -436,17 +426,17 @@ namespace plug::test
         auto* const connectAction = rig.connectAction();
         auto* const disconnectAction = rig.disconnectAction();
         auto* const statusBar = rig.statusBar();
-        auto* const ampSetButton = rig.ampSetButton();
+        auto* const ampCentralWidget = rig.ampCentralWidget();
         ASSERT_THAT(connectAction, NotNull());
         ASSERT_THAT(disconnectAction, NotNull());
         ASSERT_THAT(statusBar, NotNull());
-        ASSERT_THAT(ampSetButton, NotNull());
+        ASSERT_THAT(ampCentralWidget, NotNull());
 
         QString loadingMessage;
         bool connectEnabledDuringLoading = true;
         bool disconnectEnabledDuringLoading = false;
         bool editingEnabledDuringLoading = true;
-        rig.script->onRead = [&loadingMessage, &connectEnabledDuringLoading, &disconnectEnabledDuringLoading, &editingEnabledDuringLoading, connectAction, disconnectAction, statusBar, ampSetButton](const CancellationToken&, const ProgressCallback&)
+        rig.script->onRead = [&loadingMessage, &connectEnabledDuringLoading, &disconnectEnabledDuringLoading, &editingEnabledDuringLoading, connectAction, disconnectAction, statusBar, ampCentralWidget](const CancellationToken&, const ProgressCallback&)
         {
             QCoreApplication::processEvents();
             if (statusBar != nullptr)
@@ -461,9 +451,9 @@ namespace plug::test
             {
                 disconnectEnabledDuringLoading = disconnectAction->isEnabled();
             }
-            if (ampSetButton != nullptr)
+            if (ampCentralWidget != nullptr)
             {
-                editingEnabledDuringLoading = ampSetButton->isEnabled();
+                editingEnabledDuringLoading = ampCentralWidget->isEnabled();
             }
             return Result<DeviceState>::success(makeInitialState());
         };
@@ -475,7 +465,7 @@ namespace plug::test
         EXPECT_FALSE(rig.connectAction()->isEnabled());
         EXPECT_TRUE(rig.disconnectAction()->isEnabled());
         EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Connecting...");
-        EXPECT_FALSE(rig.ampSetEnabled());
+        EXPECT_FALSE(rig.ampEditingEnabled());
 
         rig.executor.runAll();
         QCoreApplication::processEvents();
@@ -489,7 +479,7 @@ namespace plug::test
         EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Connected");
         EXPECT_FALSE(rig.connectAction()->isEnabled());
         EXPECT_TRUE(rig.disconnectAction()->isEnabled());
-        EXPECT_TRUE(rig.ampSetEnabled());
+        EXPECT_TRUE(rig.ampEditingEnabled());
         EXPECT_EQ(rig.transport.discoverCalls, 1);
         EXPECT_EQ(rig.transport.openCalls, 1);
         EXPECT_EQ(rig.window->windowTitle().toStdString(), "PLUG - Mustang I/II (V1): Test Preset");
@@ -523,15 +513,18 @@ namespace plug::test
         EXPECT_TRUE(ampSettings.brightness);
         EXPECT_EQ(static_cast<int>(ampSettings.usb_gain), 9);
 
+        EXPECT_THAT(amp->findChild<QPushButton*>("setButton"), IsNull());
+
         std::map<int, fx_pedal_settings> effectsBySlot;
         for (auto* effect : rig.window->findChildren<Effect*>())
         {
             const auto settings = effect->getSettings();
             effectsBySlot.emplace(settings.slot.id(), settings);
 
-            auto* setButton = effect->findChild<QPushButton*>("setButton");
-            ASSERT_THAT(setButton, NotNull());
-            EXPECT_TRUE(setButton->isEnabled());
+            EXPECT_THAT(effect->findChild<QPushButton*>("setButton"), IsNull());
+            auto* effectCombo = effect->findChild<QComboBox*>("comboBox");
+            ASSERT_THAT(effectCombo, NotNull());
+            EXPECT_TRUE(effectCombo->isEnabled());
         }
 
         ASSERT_EQ(effectsBySlot.count(0), 1u);
@@ -557,7 +550,7 @@ namespace plug::test
         ASSERT_THAT(rig.connectAction(), NotNull());
         ASSERT_THAT(rig.disconnectAction(), NotNull());
         ASSERT_THAT(rig.statusBar(), NotNull());
-        ASSERT_THAT(rig.ampSetButton(), NotNull());
+        ASSERT_THAT(rig.ampCentralWidget(), NotNull());
 
         rig.connectAction()->trigger();
         QCoreApplication::processEvents();
@@ -567,7 +560,7 @@ namespace plug::test
         EXPECT_EQ(rig.session->snapshot().state, ConnectionState::error);
         EXPECT_TRUE(rig.connectAction()->isEnabled());
         EXPECT_TRUE(rig.disconnectAction()->isEnabled());
-        EXPECT_FALSE(rig.ampSetEnabled());
+        EXPECT_FALSE(rig.ampEditingEnabled());
         EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Transport error: discovery failed");
     }
 
@@ -581,7 +574,7 @@ namespace plug::test
         EXPECT_EQ(rig.transport.connectionStates[0]->closeCalls, 0);
         ASSERT_THAT(rig.disconnectAction(), NotNull());
         ASSERT_THAT(rig.statusBar(), NotNull());
-        ASSERT_THAT(rig.ampSetButton(), NotNull());
+        ASSERT_THAT(rig.ampCentralWidget(), NotNull());
 
         rig.disconnectAction()->trigger();
         QCoreApplication::processEvents();
@@ -590,7 +583,7 @@ namespace plug::test
         EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Disconnecting...");
         EXPECT_FALSE(rig.connectAction()->isEnabled());
         EXPECT_FALSE(rig.disconnectAction()->isEnabled());
-        EXPECT_FALSE(rig.ampSetEnabled());
+        EXPECT_FALSE(rig.ampEditingEnabled());
 
         rig.executor.runAll();
         QCoreApplication::processEvents();
@@ -601,6 +594,15 @@ namespace plug::test
         EXPECT_FALSE(rig.disconnectAction()->isEnabled());
         EXPECT_EQ(rig.window->windowTitle().toStdString(), "PLUG");
         EXPECT_EQ(rig.transport.connectionStates[0]->closeCalls, 1);
+        for (auto* effect : rig.window->findChildren<Effect*>())
+        {
+            auto* effectCombo = effect->findChild<QComboBox*>("comboBox");
+            ASSERT_THAT(effectCombo, NotNull());
+            EXPECT_FALSE(effectCombo->isEnabled());
+            auto* effectToggle = effect->findChild<QPushButton*>("pushButton");
+            ASSERT_THAT(effectToggle, NotNull());
+            EXPECT_FALSE(effectToggle->isEnabled());
+        }
     }
 
 
@@ -850,7 +852,7 @@ namespace plug::test
         EXPECT_EQ(indicator->text().toStdString(), "Pending changes: 1");
         EXPECT_TRUE(retryAction->isEnabled());
         EXPECT_TRUE(reloadAction->isEnabled());
-        EXPECT_FALSE(rig.ampSetEnabled());
+        EXPECT_FALSE(rig.ampEditingEnabled());
 
         retryAction->trigger();
         rig.executor.runAll();
@@ -863,7 +865,7 @@ namespace plug::test
         EXPECT_EQ(indicator->text().toStdString(), "Applied");
         EXPECT_FALSE(retryAction->isEnabled());
         EXPECT_TRUE(reloadAction->isEnabled());
-        EXPECT_TRUE(rig.ampSetEnabled());
+        EXPECT_TRUE(rig.ampEditingEnabled());
         EXPECT_EQ(gainSpinBox->value(), 88);
         EXPECT_TRUE(rig.session->snapshot().unappliedChanges.empty());
     }
@@ -920,7 +922,7 @@ namespace plug::test
         EXPECT_EQ(indicator->text().toStdString(), "Applied");
         EXPECT_FALSE(retryAction->isEnabled());
         EXPECT_TRUE(reloadAction->isEnabled());
-        EXPECT_TRUE(rig.ampSetEnabled());
+        EXPECT_TRUE(rig.ampEditingEnabled());
         EXPECT_EQ(gainSpinBox->value(), 33);
     }
 
@@ -966,7 +968,7 @@ namespace plug::test
         EXPECT_FALSE(disconnectAction->isEnabled());
         EXPECT_FALSE(retryAction->isEnabled());
         EXPECT_FALSE(reloadAction->isEnabled());
-        EXPECT_FALSE(rig.ampSetEnabled());
+        EXPECT_FALSE(rig.ampEditingEnabled());
         const auto retained = rig.session->snapshot().unappliedChanges;
         ASSERT_THAT(retained, SizeIs(1));
         EXPECT_EQ(retained[0].key, "amp.gain");
@@ -978,7 +980,7 @@ namespace plug::test
 
         EXPECT_EQ(rig.session->snapshot().state, ConnectionState::ready);
         EXPECT_EQ(rig.statusBar()->currentMessage().toStdString(), "Connected");
-        EXPECT_TRUE(rig.ampSetEnabled());
+        EXPECT_TRUE(rig.ampEditingEnabled());
         EXPECT_EQ(gainSpinBox->value(), 42);
         EXPECT_FALSE(indicator->isHidden());
         EXPECT_EQ(indicator->text().toStdString(), "Applied");
@@ -1025,7 +1027,7 @@ namespace plug::test
         EXPECT_EQ(rig.transport.openCalls, 2);
         EXPECT_TRUE(rig.session->snapshot().unappliedChanges.empty());
         EXPECT_EQ(gainSpinBox->value(), 55);
-        EXPECT_TRUE(rig.ampSetEnabled());
+        EXPECT_TRUE(rig.ampEditingEnabled());
         EXPECT_FALSE(indicator->isHidden());
         EXPECT_EQ(indicator->text().toStdString(), "Applied");
     }
