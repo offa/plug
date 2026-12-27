@@ -1007,10 +1007,8 @@ namespace plug::mustang
     }
 
 
-    Result<std::unique_ptr<core::ProtocolSession>> MustangProtocolFamily::openSession(const core::DeviceInfo& device, const core::DeviceProfile& profile, core::TransportConnection& transport, const core::CancellationToken& cancellation, const core::ProgressCallback& progress)
+    Result<std::unique_ptr<core::ProtocolSession>> MustangProtocolFamily::openSession(const core::DeviceInfo& device, const core::DeviceProfile& profile, core::TransportConnection& transport, const core::CancellationToken& cancellation, const core::ProgressCallback&)
     {
-        static_cast<void>(progress);
-
         if (const auto status = ensureNotCancelled(cancellation); !status)
         {
             return Result<std::unique_ptr<core::ProtocolSession>>::failure(status.error());

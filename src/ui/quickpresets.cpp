@@ -33,27 +33,6 @@ namespace plug
         ui->setupUi(this);
 
         connect(ui->pushButton, &QPushButton::clicked, this, &QWidget::close);
-
-        connect(ui->comboBox, &QComboBox::activated, this, [this](int slot)
-                { setDefaultPreset(0, slot); });
-        connect(ui->comboBox_2, &QComboBox::activated, this, [this](int slot)
-                { setDefaultPreset(1, slot); });
-        connect(ui->comboBox_3, &QComboBox::activated, this, [this](int slot)
-                { setDefaultPreset(2, slot); });
-        connect(ui->comboBox_4, &QComboBox::activated, this, [this](int slot)
-                { setDefaultPreset(3, slot); });
-        connect(ui->comboBox_5, &QComboBox::activated, this, [this](int slot)
-                { setDefaultPreset(4, slot); });
-        connect(ui->comboBox_6, &QComboBox::activated, this, [this](int slot)
-                { setDefaultPreset(5, slot); });
-        connect(ui->comboBox_7, &QComboBox::activated, this, [this](int slot)
-                { setDefaultPreset(6, slot); });
-        connect(ui->comboBox_8, &QComboBox::activated, this, [this](int slot)
-                { setDefaultPreset(7, slot); });
-        connect(ui->comboBox_9, &QComboBox::activated, this, [this](int slot)
-                { setDefaultPreset(8, slot); });
-        connect(ui->comboBox_10, &QComboBox::activated, this, [this](int slot)
-                { setDefaultPreset(9, slot); });
     }
 
     void QuickPresets::load_names(const std::vector<std::string>& names)
@@ -142,12 +121,6 @@ namespace plug
         {
             ui->retranslateUi(this);
         }
-    }
-
-    void QuickPresets::setDefaultPreset(int index, int slot)
-    {
-        static_cast<void>(index);
-        static_cast<void>(slot);
     }
 }
 

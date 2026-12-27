@@ -755,16 +755,13 @@ namespace plug
         session.submitControlChanges(plug::ui::ampChanges(*snapshot.profile, amplifier));
     }
 
-    void MainWindow::save_on_amp(char* name, int slot)
+    void MainWindow::save_on_amp(char*, int)
     {
-        static_cast<void>(name);
-        static_cast<void>(slot);
         showUnavailable(tr("Saving to amplifier is not available."));
     }
 
-    void MainWindow::load_from_amp(int slot)
+    void MainWindow::load_from_amp(int)
     {
-        static_cast<void>(slot);
         showUnavailable(tr("Loading from amplifier is not available."));
     }
 
@@ -774,31 +771,21 @@ namespace plug
         setEditingEnabled(isConnected());
     }
 
-    void MainWindow::change_name(int slot, QString* name)
+    void MainWindow::change_name(int, QString*)
     {
-        static_cast<void>(slot);
-        static_cast<void>(name);
     }
 
-    void MainWindow::set_index(int value)
+    void MainWindow::set_index(int)
     {
-        static_cast<void>(value);
     }
 
-    void MainWindow::save_effects(int slot, char* name, int fx_num, bool mod, bool dly, bool rev)
+    void MainWindow::save_effects(int, char*, int, bool, bool, bool)
     {
-        static_cast<void>(slot);
-        static_cast<void>(name);
-        static_cast<void>(fx_num);
-        static_cast<void>(mod);
-        static_cast<void>(dly);
-        static_cast<void>(rev);
         showUnavailable(tr("Saving effects is not available."));
     }
 
-    void MainWindow::loadfile(QString filename)
+    void MainWindow::loadfile(QString)
     {
-        static_cast<void>(filename);
         showUnavailable(tr("Loading from file is not available."));
     }
 
@@ -904,11 +891,6 @@ namespace plug
                 component->send_fx();
             }
         }
-    }
-
-    void MainWindow::loadPreset(std::size_t number)
-    {
-        static_cast<void>(number);
     }
 
 }

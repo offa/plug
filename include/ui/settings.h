@@ -39,13 +39,6 @@ namespace plug
     public:
         explicit Settings(QWidget* parent = nullptr);
 
-    private slots:
-        void change_connect(bool);
-        void change_oneset(bool);
-        void change_keepopen(bool);
-        void change_popupwindows(bool);
-        void change_effectvalues(bool);
-
     private:
         const std::unique_ptr<Ui::Settings> ui;
     };

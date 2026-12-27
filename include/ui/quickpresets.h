@@ -47,8 +47,6 @@ namespace plug
         void changeEvent(QEvent* e) override;
 
     private:
-        void setDefaultPreset(int index, int slot);
-
         const std::unique_ptr<Ui::QuickPresets> ui;
     };
 }

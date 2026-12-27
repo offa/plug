@@ -117,6 +117,5 @@ namespace plug
         void show_amp();
         void show_library();
         void show_default_effects();
-        void loadPreset(std::size_t number);
     };
 }

@@ -62,9 +62,8 @@ namespace plug
         }
 
 
-        int knobValue(const core::ChoiceSetting& setting, int index)
+        int knobValue(const core::ChoiceSetting& setting)
         {
-            static_cast<void>(index);
             if (setting.defaultValue.has_value())
             {
                 if (const auto* value = std::get_if<core::IntegerValue>(&*setting.defaultValue))
@@ -248,7 +247,7 @@ namespace plug
 
             if (applyDefaults && setting != nullptr)
             {
-                widget.dial->setValue(knobValue(*setting, static_cast<int>(index)));
+                widget.dial->setValue(knobValue(*setting));
             }
         }
 

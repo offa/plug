@@ -314,9 +314,8 @@ namespace plug::ui
     }
 
 
-    std::optional<LegacyDeviceState> toLegacyState(const core::DeviceProfile& profile, const core::DeviceState& state)
+    std::optional<LegacyDeviceState> toLegacyState(const core::DeviceProfile&, const core::DeviceState& state)
     {
-        static_cast<void>(profile);
         LegacyDeviceState legacy;
         legacy.presetName = presetName(state);
 
@@ -357,9 +356,8 @@ namespace plug::ui
     }
 
 
-    std::vector<core::ControlChange> ampChanges(const core::DeviceProfile& profile, const amp_settings& amp)
+    std::vector<core::ControlChange> ampChanges(const core::DeviceProfile&, const amp_settings& amp)
     {
-        static_cast<void>(profile);
         std::vector<core::ControlChange> changes;
         changes.reserve(17);
 
@@ -385,9 +383,8 @@ namespace plug::ui
     }
 
 
-    std::vector<core::ControlChange> effectChanges(const core::DeviceProfile& profile, const core::DeviceState& state, const fx_pedal_settings& effect)
+    std::vector<core::ControlChange> effectChanges(const core::DeviceProfile&, const core::DeviceState& state, const fx_pedal_settings& effect)
     {
-        static_cast<void>(profile);
         const auto index = effectIndexForSlot(state, effect.slot.id());
         const auto prefix = "effect." + std::to_string(index) + ".";
 

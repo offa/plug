@@ -30,37 +30,6 @@ namespace plug
           ui(std::make_unique<Ui::Settings>())
     {
         ui->setupUi(this);
-
-        connect(ui->checkBox_2, &QCheckBox::toggled, this, &Settings::change_connect);
-        connect(ui->checkBox_3, &QCheckBox::toggled, this, &Settings::change_oneset);
-        connect(ui->checkBox_4, &QCheckBox::toggled, this, &Settings::change_keepopen);
-        connect(ui->checkBox_5, &QCheckBox::toggled, this, &Settings::change_popupwindows);
-        connect(ui->checkBox_6, &QCheckBox::toggled, this, &Settings::change_effectvalues);
-    }
-
-    void Settings::change_connect(bool value)
-    {
-        static_cast<void>(value);
-    }
-
-    void Settings::change_oneset(bool value)
-    {
-        static_cast<void>(value);
-    }
-
-    void Settings::change_keepopen(bool value)
-    {
-        static_cast<void>(value);
-    }
-
-    void Settings::change_popupwindows(bool value)
-    {
-        static_cast<void>(value);
-    }
-
-    void Settings::change_effectvalues(bool value)
-    {
-        static_cast<void>(value);
     }
 }
 
