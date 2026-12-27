@@ -661,6 +661,14 @@ namespace plug::test
         EXPECT_THAT(rig.window->windowTitle().toStdString(), StrEq("PLUG - Mustang I/II (V1): Test Preset"));
         EXPECT_THAT(rig.window->accessibleName().toStdString(), StrEq("Main window: Test Preset"));
 
+        auto* profileScrollArea = rig.window->findChild<QWidget*>("profileScrollArea");
+        auto* profileView = rig.window->findChild<QWidget*>("profileView");
+        ASSERT_THAT(profileScrollArea, NotNull());
+        ASSERT_THAT(profileView, NotNull());
+        EXPECT_TRUE(profileScrollArea->isHidden());
+        EXPECT_TRUE(profileView->isHidden());
+        EXPECT_LT(rig.window->minimumSizeHint().height(), 500);
+
         auto* amp = rig.amplifier();
         ASSERT_THAT(amp, NotNull());
         amp_settings ampSettings{};

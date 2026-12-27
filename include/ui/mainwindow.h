@@ -32,6 +32,7 @@
 #include <vector>
 
 class QLabel;
+class QScrollArea;
 class QShortcut;
 
 namespace Ui
@@ -104,6 +105,7 @@ namespace plug
         bool applyingSnapshot{false};
         Amplifier* amp;
         ProfileView* profileView{nullptr};
+        QScrollArea* profileScrollArea{nullptr};
         QLabel* pendingIndicator{nullptr};
         QLabel* diagnosticsIndicator{nullptr};
         std::vector<Effect*> effectComponents;

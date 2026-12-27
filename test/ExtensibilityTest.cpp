@@ -39,6 +39,7 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QString>
@@ -549,6 +550,11 @@ namespace plug::test
         ASSERT_THAT(view, NotNull());
         EXPECT_TRUE(view->isEnabled());
         EXPECT_FALSE(view->isHidden());
+        auto* scrollArea = window.findChild<QScrollArea*>("profileScrollArea");
+        ASSERT_THAT(scrollArea, NotNull());
+        EXPECT_FALSE(scrollArea->isHidden());
+        EXPECT_THAT(scrollArea->widget(), Eq(view));
+        EXPECT_LT(window.minimumSizeHint().height(), 500);
         EXPECT_THAT(window.windowTitle().toStdString(), StrEq("PLUG - ToneForge TF-2"));
         EXPECT_THAT(window.accessibleName().toStdString(), StrEq("Main window: ToneForge TF-2"));
 

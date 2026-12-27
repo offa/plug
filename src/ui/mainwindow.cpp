@@ -29,6 +29,7 @@
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QShortcut>
 #include <QStringList>
 #include <algorithm>
@@ -246,6 +247,7 @@ namespace plug
         amp = new Amplifier(this);
         profileView = new ProfileView(this);
         profileView->setObjectName("profileView");
+        profileView->setVisible(false);
         profileView->setControlChangeHandler([this](core::ControlChange change)
                                              {
                                                  if (applyingSnapshot || !isConnected())
@@ -253,7 +255,13 @@ namespace plug
                                                      return;
                                                  }
                                                  session.submitControlChange(std::move(change)); });
-        ui->verticalLayout->addWidget(profileView);
+        profileScrollArea = new QScrollArea(this);
+        profileScrollArea->setObjectName("profileScrollArea");
+        profileScrollArea->setWidgetResizable(true);
+        profileScrollArea->setMinimumHeight(140);
+        profileScrollArea->setWidget(profileView);
+        profileScrollArea->setVisible(false);
+        ui->verticalLayout->addWidget(profileScrollArea);
 
         // connect buttons to slots
         connect(ui->Amplifier, SIGNAL(clicked()), amp, SLOT(showAndActivate()));
@@ -521,9 +529,13 @@ namespace plug
         {
             return;
         }
+        const bool hasDedicatedControls = core::findChoiceCatalog(*snapshot.profile, "amps") != nullptr
+                                          || core::findChoiceCatalog(*snapshot.profile, "effects") != nullptr;
+        const bool showGenericProfile = !hasDedicatedControls;
+
         if (stateLoaded && snapshot.session == loadedSession)
         {
-            if (snapshot.unappliedChanges.empty())
+            if (snapshot.unappliedChanges.empty() && showGenericProfile)
             {
                 profileView->setState(*snapshot.deviceState);
             }
@@ -535,8 +547,13 @@ namespace plug
         ui->Amplifier->setVisible(core::findChoiceCatalog(*snapshot.profile, "amps") != nullptr);
         configureEffectWindows(*snapshot.profile);
         amp->loadState(*snapshot.deviceState);
-        profileView->setProfile(*snapshot.profile);
-        profileView->setState(*snapshot.deviceState);
+        profileScrollArea->setVisible(showGenericProfile);
+        profileView->setVisible(showGenericProfile);
+        if (showGenericProfile)
+        {
+            profileView->setProfile(*snapshot.profile);
+            profileView->setState(*snapshot.deviceState);
+        }
 
         for (auto* component : effectComponents)
         {
