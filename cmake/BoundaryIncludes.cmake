@@ -56,7 +56,6 @@ plug_create_include_root(mustang
 set(PLUG_MUSTANG_INCLUDE_DIR "${PLUG_BOUNDARY_INCLUDE_ROOT}/mustang")
 
 plug_create_include_root(communication
-    com/ConnectionFactory.h
     com/CommunicationException.h
     com/Mustang.h
     com/Connection.h

@@ -10,7 +10,6 @@ target_include_directories(plug-mustang PUBLIC "${PLUG_MUSTANG_INCLUDE_DIR}")
 target_link_libraries(plug-mustang PUBLIC plug-core)
 add_library(plug-communication
     UsbComm.cpp
-    ConnectionFactory.cpp
     )
 target_include_directories(plug-communication PUBLIC "${PLUG_COMMUNICATION_INCLUDE_DIR}")
 

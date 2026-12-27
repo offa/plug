@@ -29,7 +29,6 @@ target_link_libraries(MustangTest PRIVATE
 
 
 add_executable(CommunicationTest
-                ConnectionFactoryTest.cpp
                 UsbCommTest.cpp
                 )
 add_test(CommunicationTest CommunicationTest)
