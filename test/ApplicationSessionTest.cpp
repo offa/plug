@@ -185,6 +185,26 @@ namespace plug::test
     }
 
 
+    TEST(ApplicationSessionTest, classifiesConnectionStates)
+    {
+        EXPECT_TRUE(isConnectedState(ConnectionState::ready));
+        EXPECT_TRUE(isConnectedState(ConnectionState::applying));
+        EXPECT_FALSE(isConnectedState(ConnectionState::disconnected));
+        EXPECT_FALSE(isConnectedState(ConnectionState::connecting));
+        EXPECT_FALSE(isConnectedState(ConnectionState::loading));
+        EXPECT_FALSE(isConnectedState(ConnectionState::disconnecting));
+        EXPECT_FALSE(isConnectedState(ConnectionState::error));
+
+        EXPECT_TRUE(isTransitioningState(ConnectionState::connecting));
+        EXPECT_TRUE(isTransitioningState(ConnectionState::loading));
+        EXPECT_TRUE(isTransitioningState(ConnectionState::disconnecting));
+        EXPECT_FALSE(isTransitioningState(ConnectionState::disconnected));
+        EXPECT_FALSE(isTransitioningState(ConnectionState::ready));
+        EXPECT_FALSE(isTransitioningState(ConnectionState::applying));
+        EXPECT_FALSE(isTransitioningState(ConnectionState::error));
+    }
+
+
     TEST(ApplicationSessionTest, connectLoadsStateAndDeliversProgressAndResults)
     {
         TestRig rig;

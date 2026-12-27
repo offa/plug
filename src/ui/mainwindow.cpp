@@ -96,6 +96,16 @@ namespace plug
         }
 
 
+        bool shouldShowDiagnostics(const app::SessionSnapshot& snapshot)
+        {
+            if (snapshot.state == app::ConnectionState::disconnected || app::isTransitioningState(snapshot.state))
+            {
+                return false;
+            }
+            return snapshot.deviceState.has_value() && !snapshot.deviceState->diagnostics.empty();
+        }
+
+
         std::uint8_t slotNumber(const std::string& id, std::size_t fallback)
         {
             if (!id.empty())
@@ -307,7 +317,8 @@ namespace plug
                 const auto step = progress.update.step;
                 QMetaObject::invokeMethod(this, [this, step]
                                           {
-                    if (!step.empty() && sessionSnapshot.state != app::ConnectionState::disconnecting && sessionSnapshot.state != app::ConnectionState::disconnected)
+                    const bool disconnectState = sessionSnapshot.state == app::ConnectionState::disconnecting || sessionSnapshot.state == app::ConnectionState::disconnected;
+                    if (!step.empty() && !disconnectState)
                     {
                         ui->statusBar->showMessage(QString::fromStdString(step));
                     } }, Qt::QueuedConnection);
@@ -530,8 +541,9 @@ namespace plug
         {
             return;
         }
-        const bool hasDedicatedControls = core::findChoiceCatalog(*snapshot.profile, "amps") != nullptr || core::findChoiceCatalog(*snapshot.profile, "effects") != nullptr;
-        const bool showGenericProfile = !hasDedicatedControls;
+        const bool hasAmpCatalog = core::findChoiceCatalog(*snapshot.profile, "amps") != nullptr;
+        const bool hasEffectCatalog = core::findChoiceCatalog(*snapshot.profile, "effects") != nullptr;
+        const bool showGenericProfile = !hasAmpCatalog && !hasEffectCatalog;
 
         if (stateLoaded && snapshot.session == loadedSession)
         {
@@ -544,7 +556,7 @@ namespace plug
 
         applyingSnapshot = true;
         amp->configureProfile(*snapshot.profile);
-        ui->Amplifier->setVisible(core::findChoiceCatalog(*snapshot.profile, "amps") != nullptr);
+        ui->Amplifier->setVisible(hasAmpCatalog);
         configureEffectWindows(*snapshot.profile);
         amp->loadState(*snapshot.deviceState);
         profileScrollArea->setVisible(showGenericProfile);
@@ -624,7 +636,7 @@ namespace plug
             return;
         }
 
-        if (snapshot.state == app::ConnectionState::disconnected || snapshot.state == app::ConnectionState::connecting || snapshot.state == app::ConnectionState::loading || snapshot.state == app::ConnectionState::disconnecting || !snapshot.deviceState.has_value() || snapshot.deviceState->diagnostics.empty())
+        if (!shouldShowDiagnostics(snapshot))
         {
             diagnosticsIndicator->clear();
             diagnosticsIndicator->setToolTip(QString{});
@@ -671,7 +683,7 @@ namespace plug
 
     bool MainWindow::isConnected() const noexcept
     {
-        return sessionSnapshot.state == app::ConnectionState::ready || sessionSnapshot.state == app::ConnectionState::applying;
+        return app::isConnectedState(sessionSnapshot.state);
     }
 
     void MainWindow::submitEffect(const EffectControlState& effect)

@@ -721,7 +721,7 @@ namespace plug::app
 
         [[nodiscard]] bool canAutoApplyLocked() const noexcept
         {
-            return snapshot.state != ConnectionState::disconnected && snapshot.state != ConnectionState::connecting && snapshot.state != ConnectionState::loading && snapshot.state != ConnectionState::disconnecting;
+            return snapshot.state != ConnectionState::disconnected && !isTransitioningState(snapshot.state);
         }
 
 

@@ -51,6 +51,42 @@ namespace plug::app
     };
 
 
+    [[nodiscard]] constexpr bool isConnectedState(ConnectionState state) noexcept
+    {
+        switch (state)
+        {
+            case ConnectionState::ready:
+            case ConnectionState::applying:
+                return true;
+            case ConnectionState::disconnected:
+            case ConnectionState::connecting:
+            case ConnectionState::loading:
+            case ConnectionState::disconnecting:
+            case ConnectionState::error:
+                return false;
+        }
+        return false;
+    }
+
+
+    [[nodiscard]] constexpr bool isTransitioningState(ConnectionState state) noexcept
+    {
+        switch (state)
+        {
+            case ConnectionState::connecting:
+            case ConnectionState::loading:
+            case ConnectionState::disconnecting:
+                return true;
+            case ConnectionState::disconnected:
+            case ConnectionState::ready:
+            case ConnectionState::applying:
+            case ConnectionState::error:
+                return false;
+        }
+        return false;
+    }
+
+
     enum class OperationKind
     {
         connect,

@@ -468,6 +468,16 @@ namespace plug::mustang
         }
 
 
+        std::optional<std::size_t> effectIndexFromKey(std::string_view key) noexcept
+        {
+            if (key.size() < 10 || key[7] < '0' || key[7] > '3' || key[8] != '.')
+            {
+                return std::nullopt;
+            }
+            return static_cast<std::size_t>(key[7] - '0');
+        }
+
+
         struct ChangeApplication
         {
             bool ampChanged{false};
@@ -614,13 +624,13 @@ namespace plug::mustang
                 }
                 else if (key.starts_with("effect."))
                 {
-                    if (key.size() < 10 || key[7] < '0' || key[7] > '3' || key[8] != '.')
+                    const auto index = effectIndexFromKey(key);
+                    if (!index.has_value())
                     {
                         return Result<ChangeApplication>::failure(Error{ErrorKind::unsupportedOperation, "Unknown control: " + change.key});
                     }
-                    const std::size_t index = static_cast<std::size_t>(key[7] - '0');
                     const std::string_view field = key.substr(9);
-                    auto& effect = fxList[index];
+                    auto& effect = fxList[*index];
 
                     if (field == "slot")
                     {
@@ -699,7 +709,7 @@ namespace plug::mustang
                         return Result<ChangeApplication>::failure(Error{ErrorKind::unsupportedOperation, "Unknown control: " + change.key});
                     }
 
-                    application.effectChanged[index] = true;
+                    application.effectChanged[*index] = true;
                 }
                 else
                 {
