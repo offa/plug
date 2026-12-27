@@ -22,12 +22,15 @@ Plug provides profiles for the Fender Mustang V1/V2 models: Mustang I/II,
 Mustang III/IV/V, Mustang Bronco, Mustang Mini, Mustang Floor (V1), and
 Mustang I/II, Mustang III/IV/V (V2).
 
-- **Validated on hardware:** Mustang III V1.
-- **Source-derived profiles, not hardware-validated:** all other Mustang models
-  and all Mustang V2 profiles.
+- **Validated on hardware:**
+  - Mustang III (V1)
+- **Not hardware-validated:**
+  - all other models
 
 If a model does not behave correctly, please report the model, USB VID/PID,
 and details of the failure.
+
+If you’ve tested a model that hasn’t yet been validated, please report that as well.
 
 
 ## Requirements
