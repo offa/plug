@@ -248,10 +248,10 @@ namespace plug::test
                 {"effect.3", "Effect 4"},
             };
             profile.slotDescriptors = {
-                {"0", "Effect 1"},
-                {"1", "Effect 2"},
-                {"2", "Effect 3"},
-                {"3", "Effect 4"},
+                {"0", "Effect 1 (pre-amp)"},
+                {"1", "Effect 2 (pre-amp)"},
+                {"2", "Effect 3 (pre-amp)"},
+                {"3", "Effect 4 (pre-amp)"},
             };
             profile.controls = {
                 ControlDescriptor{"amp.model", "amp", "Amp model", ValueType::choice, std::nullopt, ChoiceCatalogKey{"amps"}},
@@ -593,6 +593,7 @@ namespace plug::test
     TEST(UiLifecycleTest, manualConnectPresentsLifecycleAndLoadsInitialState)
     {
         UiRig rig;
+        const int initialWindowWidth = rig.window->width();
         const DeviceInfo unsupported{"usb:1ed8:0037:0", "Unsupported", 0x1ed8, 0x0037};
         rig.transport.onDiscover = [&rig, unsupported]()
         {
@@ -668,6 +669,14 @@ namespace plug::test
         EXPECT_TRUE(profileScrollArea->isHidden());
         EXPECT_TRUE(profileView->isHidden());
         EXPECT_LT(rig.window->minimumSizeHint().height(), 500);
+        EXPECT_GE(rig.window->width(), rig.window->minimumSizeHint().width());
+        EXPECT_THAT(rig.window->width(), Eq(initialWindowWidth));
+        for (const auto* buttonName : {"EffectButton1", "EffectButton2", "EffectButton3", "EffectButton4"})
+        {
+            auto* button = rig.window->findChild<QPushButton*>(buttonName);
+            ASSERT_THAT(button, NotNull());
+            EXPECT_GE(button->minimumWidth(), button->sizeHint().width());
+        }
 
         auto* amp = rig.amplifier();
         ASSERT_THAT(amp, NotNull());

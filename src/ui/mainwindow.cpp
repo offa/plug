@@ -263,6 +263,29 @@ namespace plug
         profileScrollArea->setVisible(false);
         ui->verticalLayout->addWidget(profileScrollArea);
 
+        const std::array effectButtons{
+            ui->EffectButton1,
+            ui->EffectButton2,
+            ui->EffectButton3,
+            ui->EffectButton4,
+            ui->FxEffectButton1,
+            ui->FxEffectButton2,
+            ui->FxEffectButton3,
+            ui->FxEffectButton4};
+        for (auto* button : effectButtons)
+        {
+            button->setMinimumWidth(std::max(75, button->sizeHint().width()));
+        }
+        if (ui->centralWidget != nullptr && ui->centralWidget->layout() != nullptr)
+        {
+            ui->centralWidget->layout()->activate();
+        }
+        if (layout() != nullptr)
+        {
+            layout()->activate();
+        }
+        resize(std::max(width(), minimumSizeHint().width()), height());
+
         // connect buttons to slots
         connect(ui->Amplifier, SIGNAL(clicked()), amp, SLOT(showAndActivate()));
         connect(ui->EffectButton1, &QPushButton::clicked, this, [this]
@@ -510,6 +533,7 @@ namespace plug
             ui->FxEffectButton4};
         for (std::size_t index = 0; index < buttons.size(); ++index)
         {
+            buttons[index]->setMinimumWidth(0);
             const bool available = index < slotCount;
             buttons[index]->setVisible(available);
             if (available)
@@ -517,6 +541,7 @@ namespace plug
                 const QString label = QString::fromStdString(slotDescriptors[index].label);
                 buttons[index]->setText(label);
                 buttons[index]->setAccessibleName(label);
+                buttons[index]->setMinimumWidth(std::max(75, buttons[index]->sizeHint().width()));
             }
         }
         ui->labelFxLoop->setVisible(slotCount > 4);

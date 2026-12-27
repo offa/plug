@@ -50,7 +50,7 @@
          <string>This button opens window to set effect 1</string>
         </property>
         <property name="text">
-         <string>Effect &amp;1</string>
+         <string>Effect 1 (pre-amp)</string>
         </property>
        </widget>
       </item>
@@ -75,7 +75,7 @@
          <string>This button opens window to set effect 2</string>
         </property>
         <property name="text">
-         <string>Effect &amp;2</string>
+         <string>Effect 2 (pre-amp)</string>
         </property>
        </widget>
       </item>
@@ -100,7 +100,7 @@
          <string>This button opens window to set effect 3</string>
         </property>
         <property name="text">
-         <string>Effect &amp;3</string>
+         <string>Effect 3 (pre-amp)</string>
         </property>
        </widget>
       </item>
@@ -125,7 +125,7 @@
          <string>This button opens window to set effect 4</string>
         </property>
         <property name="text">
-         <string>Effect &amp;4</string>
+         <string>Effect 4 (pre-amp)</string>
         </property>
        </widget>
       </item>
@@ -180,7 +180,7 @@
          </size>
         </property>
         <property name="text">
-         <string>Effect &amp;5</string>
+         <string>Effect 5 (FX loop)</string>
         </property>
        </widget>
       </item>
@@ -199,7 +199,7 @@
          </size>
         </property>
         <property name="text">
-         <string>Effect &amp;6</string>
+         <string>Effect 6 (FX loop)</string>
         </property>
        </widget>
       </item>
@@ -218,7 +218,7 @@
          </size>
         </property>
         <property name="text">
-         <string>Effect &amp;7</string>
+         <string>Effect 7 (FX loop)</string>
         </property>
        </widget>
       </item>
@@ -237,7 +237,7 @@
          </size>
         </property>
         <property name="text">
-         <string>Effect &amp;8</string>
+         <string>Effect 8 (FX loop)</string>
         </property>
        </widget>
       </item>
