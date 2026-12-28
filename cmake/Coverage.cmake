@@ -1,4 +1,8 @@
 
+if( MSVC )
+    message(FATAL_ERROR "Coverage is not supported with MSVC")
+endif()
+
 find_program(GCOVR gcovr DOC "gcovr program")
 
 if( NOT GCOVR )

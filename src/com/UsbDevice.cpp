@@ -61,7 +61,9 @@ namespace plug::com::usb
         }
         handle_.reset(h);
 
-        if (const int result = libusb_set_auto_detach_kernel_driver(handle_.get(), 1); result != LIBUSB_SUCCESS)
+        // Platforms without kernel driver detaching (e.g. Windows) report "not supported", there is nothing to detach
+        if (const int result = libusb_set_auto_detach_kernel_driver(handle_.get(), 1);
+            (result != LIBUSB_SUCCESS) && (result != LIBUSB_ERROR_NOT_SUPPORTED))
         {
             throw UsbException{result};
         }

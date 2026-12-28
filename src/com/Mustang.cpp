@@ -24,6 +24,7 @@
 #include "com/CommunicationException.h"
 #include "com/Packet.h"
 #include <algorithm>
+#include <iterator>
 
 namespace plug::com
 {

@@ -1,6 +1,8 @@
 add_library(LibUsbMocks LibUsbMocks.cpp)
 target_link_libraries(LibUsbMocks PRIVATE TestLibs)
 target_include_directories(LibUsbMocks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+# Headers only, the library itself is replaced by the mock
+target_include_directories(LibUsbMocks SYSTEM PUBLIC ${libusb-1.0_INCLUDE_DIR})
 
 add_library(UsbDeviceMock UsbDeviceMock.cpp)
 target_link_libraries(UsbDeviceMock PRIVATE TestLibs)

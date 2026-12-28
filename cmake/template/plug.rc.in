@@ -1,0 +1,29 @@
+#include <winver.h>
+
+// Qt uses the icon of this name as default window icon
+IDI_ICON1 ICON "@CMAKE_SOURCE_DIR@/cmake/plug.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Plug"
+            VALUE "FileVersion", "@PROJECT_VERSION@"
+            VALUE "InternalName", "plug"
+            VALUE "LegalCopyright", "GPLv3+"
+            VALUE "OriginalFilename", "plug.exe"
+            VALUE "ProductName", "Plug"
+            VALUE "ProductVersion", "@PROJECT_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 0x04B0
+    END
+END

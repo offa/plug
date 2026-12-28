@@ -23,6 +23,7 @@
 #include "com/IdLookup.h"
 #include "effects_enum.h"
 #include <algorithm>
+#include <iterator>
 
 namespace plug::com
 {

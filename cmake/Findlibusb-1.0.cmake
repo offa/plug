@@ -1,12 +1,14 @@
-find_package(PkgConfig)
-pkg_check_modules(PKG_libusb-1.0 QUIET libusb-1.0)
+find_package(PkgConfig QUIET)
+if( PkgConfig_FOUND )
+    pkg_check_modules(PKG_libusb-1.0 QUIET libusb-1.0)
+endif()
 set(libusb-1.0_DEFINITIONS ${PKG_libusb-1.0_CFLAGS_OTHER})
 
 find_path(libusb-1.0_INCLUDE_DIR "libusb-1.0/libusb.h"
                                 HINTS ${PKG_libusb-1.0_INCLUDE_DIRS}
                                 )
 
-find_library(libusb-1.0_LIBRARY NAMES usb-1.0
+find_library(libusb-1.0_LIBRARY NAMES usb-1.0 libusb-1.0
                                 HINTS ${PKG_libusb-1.0_LIBDIR}
                                         ${PKG_libusb-1.0_LIBRARY_DIRS}
                                         "${libusb-1.0_DIR}/lib"

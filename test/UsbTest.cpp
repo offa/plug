@@ -218,6 +218,23 @@ namespace plug::test
         EXPECT_TRUE(device.isOpen());
     }
 
+    TEST_F(UsbTest, deviceOpenIgnoresUnsupportedKernelDriverDetach)
+    {
+        EXPECT_CALL(*usbmock, get_device_descriptor(_, _)).WillOnce(Return(LIBUSB_SUCCESS));
+        EXPECT_CALL(*usbmock, ref_device(_)).WillOnce(Return(&dev));
+        EXPECT_CALL(*usbmock, unref_device(_));
+        EXPECT_CALL(*usbmock, open(_, _))
+            .WillOnce(DoAll(SetArgPointee<1>(handle), Return(LIBUSB_SUCCESS)));
+        EXPECT_CALL(*usbmock, set_auto_detach_kernel_driver(handle, 1)).WillOnce(Return(LIBUSB_ERROR_NOT_SUPPORTED));
+        EXPECT_CALL(*usbmock, claim_interface(handle, 0)).WillOnce(Return(LIBUSB_SUCCESS));
+        EXPECT_CALL(*usbmock, release_interface(_, _));
+        EXPECT_CALL(*usbmock, close(_));
+
+        Device device{&dev};
+        device.open();
+        EXPECT_TRUE(device.isOpen());
+    }
+
     TEST_F(UsbTest, deviceOpenThrowsOnOpenError)
     {
         EXPECT_CALL(*usbmock, get_device_descriptor(_, _)).WillOnce(Return(LIBUSB_SUCCESS));

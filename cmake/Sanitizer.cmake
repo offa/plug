@@ -8,6 +8,10 @@ macro(enable_sanitizer san)
 endmacro()
 
 
+if( MSVC AND (PLUG_SANITIZER_ASAN OR PLUG_SANITIZER_UBSAN) )
+    message(FATAL_ERROR "Sanitizer options are not supported with MSVC")
+endif()
+
 if( PLUG_SANITIZER_ASAN )
     enable_sanitizer(address)
 endif()

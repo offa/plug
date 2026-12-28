@@ -28,6 +28,11 @@ else()
     message(STATUS "Build Type : None")
 endif()
 
+if( WIN32 )
+    # Place the application at the top level of the (portable) installation
+    # Not a cache variable, as it has to override the one of the Conan toolchain
+    set(CMAKE_INSTALL_BINDIR ".")
+endif()
 include(GNUInstallDirs)
 
 if( PLUG_LTO )
@@ -40,20 +45,33 @@ endif()
 
 include(Sanitizer)
 include(Install)
+include(Package)
 include(Template)
 include(ClangFormat)
 
-add_compile_options(-Wall
-                    -Wextra
-                    -pedantic
-                    -pedantic-errors
-                    -Werror
-                    -Wshadow
-                    -Wold-style-cast
-                    -Wnull-dereference
-                    -Wnon-virtual-dtor
-                    -Woverloaded-virtual
-                    )
+if( MSVC )
+    add_compile_options(/W4
+                        /WX
+                        /permissive-
+                        /utf-8
+                        /Zc:__cplusplus
+                        /wd4244 # Implicit narrowing, equivalent to -Wconversion (not enabled for GCC / Clang either)
+                        /wd4267
+                        )
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX)
+else()
+    add_compile_options(-Wall
+                        -Wextra
+                        -pedantic
+                        -pedantic-errors
+                        -Werror
+                        -Wshadow
+                        -Wold-style-cast
+                        -Wnull-dereference
+                        -Wnon-virtual-dtor
+                        -Woverloaded-virtual
+                        )
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

@@ -25,7 +25,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <unistd.h>
+#include <thread>
 #include <libusb-1.0/libusb.h>
 
 namespace plug::com
@@ -103,9 +103,9 @@ namespace plug::com
             }
         }
 
-        // detach kernel driver
+        // detach kernel driver (not supported on all platforms, e.g. Windows)
         ret = libusb_kernel_driver_active(amp_hand, 0);
-        if (ret != 0)
+        if ((ret != 0) && (ret != LIBUSB_ERROR_NOT_SUPPORTED))
         {
             ret = libusb_detach_kernel_driver(amp_hand, 0);
             if (ret != 0)
@@ -136,7 +136,7 @@ namespace plug::com
         int recieved{0};
         ret = libusb_interrupt_transfer(amp_hand, 0x01, array, sizeOfPacket, &recieved, timeout.count());
         libusb_interrupt_transfer(amp_hand, 0x81, array, sizeOfPacket, &recieved, timeout.count());
-        usleep(10000);
+        std::this_thread::sleep_for(std::chrono::milliseconds{10});
 
         // send firmware
         fseek(file, 0x110, SEEK_SET);
@@ -150,7 +150,7 @@ namespace plug::com
             array[3] = static_cast<std::uint8_t>(fread(array + 4, 1, sizeOfPacket - 8, file));
             ret = libusb_interrupt_transfer(amp_hand, 0x01, array, sizeOfPacket, &recieved, timeout.count());
             libusb_interrupt_transfer(amp_hand, 0x81, array, sizeOfPacket, &recieved, timeout.count());
-            usleep(10000);
+            std::this_thread::sleep_for(std::chrono::milliseconds{10});
 
             if (feof(file) != 0) // if reached end of the file
             {

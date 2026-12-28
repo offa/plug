@@ -155,6 +155,11 @@ namespace plug
         connect(ui->action_Default_effects, SIGNAL(triggered()), this, SLOT(show_default_effects()));
         connect(ui->action_Quick_presets, SIGNAL(triggered()), quickpres, SLOT(show()));
 
+#ifdef Q_OS_WIN
+        // Firmware update is untested on Windows, a failing update may leave the amplifier unusable
+        ui->action_Update_firmware->setEnabled(false);
+#endif
+
         // shortcuts to activate effect windows
         for (int i = 0; i < 8; ++i)
         {
