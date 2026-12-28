@@ -22,17 +22,21 @@ if( WIN32 )
     configure_file(${TEMPLATE_DIR}/plug.rc.in ${GENERATED_DIR}/plug.rc @ONLY)
     target_sources(plug PRIVATE ${GENERATED_DIR}/plug.rc)
 
-    # Qt loads its plugins at runtime, thus they have to be placed next to the application
+    # Deploy the libraries next to the application. Qt loads its plugins at runtime, windeployqt takes care of those
+    find_program(WINDEPLOYQT windeployqt)
+    get_filename_component(LIBUSB_LIBRARY_DIR "${libusb-1.0_LIBRARY}" DIRECTORY)
+    find_file(LIBUSB_DLL libusb-1.0.dll HINTS "${LIBUSB_LIBRARY_DIR}/../bin" NO_DEFAULT_PATH)
+
+    if( NOT WINDEPLOYQT OR NOT LIBUSB_DLL )
+        message(FATAL_ERROR "windeployqt or libusb-1.0.dll not found, see doc/Setup.md")
+    endif()
+
     add_custom_command(TARGET plug POST_BUILD
-                        COMMAND ${CMAKE_COMMAND} -E make_directory
-                            "$<TARGET_FILE_DIR:plug>/platforms"
-                            "$<TARGET_FILE_DIR:plug>/styles"
-                        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                            "$<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>"
-                            "$<TARGET_FILE_DIR:plug>/platforms"
-                        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                            "$<TARGET_FILE:Qt6::QModernWindowsStylePlugin>"
-                            "$<TARGET_FILE_DIR:plug>/styles"
+                        COMMAND ${WINDEPLOYQT} --no-translations --no-compiler-runtime
+                            --no-system-d3d-compiler --no-system-dxc-compiler
+                            --skip-plugin-types generic,imageformats,networkinformation,tls
+                            "$<TARGET_FILE:plug>"
+                        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LIBUSB_DLL}" "$<TARGET_FILE_DIR:plug>"
                         VERBATIM
                         )
 

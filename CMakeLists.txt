@@ -30,7 +30,8 @@ endif()
 
 if( WIN32 )
     # Place the application at the top level of the (portable) installation
-    set(CMAKE_INSTALL_BINDIR "." CACHE PATH "User executables")
+    # Not a cache variable, as it has to override the one of the Conan toolchain
+    set(CMAKE_INSTALL_BINDIR ".")
 endif()
 include(GNUInstallDirs)
 

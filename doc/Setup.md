@@ -29,15 +29,19 @@ sudo apt-get install \
 
 ## Windows
 
-Requires Visual Studio 2022 or later with the *Desktop development with C++* workload, including the *vcpkg package manager* component. The dependencies are listed in `vcpkg.json` and built automatically on the first configure, which can take a while because of Qt.
+Requires Visual Studio 2022 or later with the *Desktop development with C++* workload, and [Conan 2](https://conan.io/downloads). Conan provides Qt, libusb and Google Test; Qt is built from source on the first install, which can take a while.
 
 In a *x64 Native Tools Command Prompt*:
 
 ```bat
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="%VCINSTALLDIR%vcpkg\scripts\buildsystems\vcpkg.cmake"
+conan profile detect
+conan install . --output-folder=build --build=missing -s build_type=Release -s compiler.cppstd=20 -c tools.cmake.cmaketoolchain:generator=Ninja -c tools.graph:skip_binaries=False
+cmake --preset conan-release
 cmake --build build
 cmake --build build --target unittest
 ```
+
+`conan profile detect` is only needed once. `tools.graph:skip_binaries=False` is required to collect the licenses of the libraries linked into Qt. The `cmake --preset` command requires CMake 3.23 or later.
 
 The application is `build\src\plug.exe`.
 
